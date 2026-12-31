@@ -13,8 +13,8 @@ The application is an engineering spike, not a production release. No personal t
 
 ## Open gates
 
-- CI verification of the actual local Supabase stack (Auth token, HTTP read contract, private Storage and isolation).
-- Implement and exercise controlled write RPCs, atomic revision commits, idempotency and competing requests.
+- Stage 07.2 CI verified the actual local Supabase stack (Auth token, HTTP read contract, private Storage and isolation).
+- Stage 07.3 adds bounded review-save and resume-checkpoint commands. See [scope and tests](stage-07-3.md). Full concurrent-request stress tests remain open.
 - Persistent review state, migrations on the selected production PostgreSQL version, import validation, backup and verified restore.
 - Production security review, accessibility and user approval of final UI. No GitHub Pages deployment until later approval.
 

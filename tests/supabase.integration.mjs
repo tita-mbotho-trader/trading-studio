@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+import { reviewCases, checkpointCases, independentSetup } from './review-commit.cases.mjs';
 
 const { API_URL, DB_URL, ANON_KEY, SERVICE_ROLE_KEY } = process.env;
 for (const value of [API_URL, DB_URL]) {
@@ -42,7 +43,7 @@ async function identity(label) {
   assert.equal(auth.user.id, user.id);
   assert(auth.session.access_token);
   assert.match(user.id, /^[0-9a-f-]{36}$/i);
-  return { id: user.id, client };
+  return { id: user.id, client, email, password };
 }
 
 const a = await identity('fixture-a'), b = await identity('fixture-b');
@@ -73,7 +74,7 @@ await deny(a.client.from('actual_trade').update({ exit_price: '9' }).eq('run_id'
 assert.equal((await get(a.client.from('actual_trade').select('id'))).length, 3);
 console.log('PASS authenticated PostgREST read contract, tenant isolation, anonymous and direct-write denial');
 
-// Register staged metadata through trusted local SQL; write RPCs do not yet exist.
+// Register staged metadata through trusted local SQL; source import/finalize RPCs do not yet exist.
 const batch = randomUUID(), artifact = randomUUID(), path = a.id + '/' + batch + '/' + artifact;
 sql(`begin;
 insert into studio.import_batch(workspace_id,id,intent_token,adapter,adapter_version,contract_version,manifest_digest,target_run_id,expected_counts)
@@ -97,3 +98,26 @@ sql(`update studio.import_batch set state='committed',finalized_at=now() where w
 update studio.source_artifact set state='committed' where workspace_id='${a.id}' and id='${artifact}';`);
 await deny(storageA.upload(path, payload, { upsert: true }));
 console.log('PASS real private Storage: staged owner upload/read, unregistered/foreign/anonymous denial and committed overwrite denial');
+
+// Real authenticated PostgREST writes (not privileged SQL). Only fixtures use admin SQL.
+sql(independentSetup(a.id));
+const byActor=actor=>actor==='a'?a.client:actor==='b'?b.client:anon;
+const read=async(view,run)=>get(a.client.from(view).select('*').eq('run_id',run));
+const reopen=async()=>{
+  const fresh=createClient(API_URL,ANON_KEY,options);
+  const auth=await get(fresh.auth.signInWithPassword({email:a.email,password:a.password}));
+  assert.equal(auth.user.id,a.id);
+  a.client=fresh;
+};
+const saver=name=>async(actor,params)=>get(byActor(actor).rpc(name,params));
+const rejecter=name=>async(actor,params,code)=>{
+ const {error}=await byActor(actor).rpc(name,params);
+ assert(error,'Forbidden operation unexpectedly succeeded');
+ if(code) assert.equal(error.code,code,error.message);
+};
+assert.equal(await reviewCases({save:saver('save_review_commit'),reject:rejecter('save_review_commit'),read,reconnect:reopen}),9);
+await checkpointCases({save:saver('save_checkpoint'),reject:rejecter('save_checkpoint'),read,reconnect:reopen});
+await deny(a.client.from('drawing_version').update({label:'invalid'}).eq('run_id',run));
+await deny(a.client.from('run_checkpoint').delete().eq('run_id',run));
+assert.equal((await get(b.client.from('run_checkpoint').select('run_id'))).length,0);
+console.log('PASS review writes are only available through guarded RPCs; direct mutation denied');

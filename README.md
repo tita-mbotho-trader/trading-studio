@@ -15,7 +15,7 @@ npm run build
 npm run preview
 ```
 
-Open the local Vite URL. The app uses hash routing and relative assets, so the build can run at a non-root path. Drafts are volatile and can be exported/imported; they are not yet backed by persistent storage.
+Open the local Vite URL. The app uses hash routing and relative assets, so the build can run at a non-root path. The UI draft repository is still volatile. The gated backend now has a tested review-commit and resume-checkpoint RPC prototype; browser integration is deferred to application implementation.
 
 ## Validation
 
@@ -28,7 +28,7 @@ npm run build
 npm run test:browser
 ```
 
-The browser test uses a Linux Chromium binary. PostgreSQL 17 and 19 PGlite checks use minimal SQL-only Auth and Storage stubs. The separate CI Supabase job is designed to run a real, disposable local stack and exercise Auth, PostgREST and private Storage. See [Stage 07 engineering notes](docs/engineering/stage-07.md).
+The browser test uses a Linux Chromium binary. PostgreSQL 17 and 19 PGlite checks use minimal SQL-only Auth and Storage stubs. The separate CI Supabase job is designed to run a real, disposable local stack and exercise Auth, PostgREST and private Storage. See [Stage 07 engineering notes](docs/engineering/stage-07.md) and [Stage 07.3 durable review API](docs/engineering/stage-07-3.md).
 
 ## Architecture
 

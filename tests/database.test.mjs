@@ -1,6 +1,7 @@
 const { PGlite } = await import(process.env.PGLITE_ENGINE === 'pg19' ? '@electric-sql/pglite' : '@electric-sql/pglite-pg17');
 import { readFile, readdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import { reviewCases, checkpointCases, independentSetup } from './review-commit.cases.mjs';
 const db = new PGlite();
 const path = new URL('../db/supabase/', import.meta.url);
 const boot = `
@@ -31,7 +32,7 @@ try {
   catch(e){ console.error('FAILED MIGRATION',f,e.message,e.code,e.detail??'',e.position??''); throw e; }
   console.log('PASS migration', f); pass++;
  }
- assert.equal(pass,8);
+ assert.equal(pass,9);
  const counts=(await db.query(`select
  (select count(*)::int from pg_tables where schemaname='studio') tables,
  (select count(*)::int from pg_tables where schemaname='studio' and rowsecurity) rls_tables,
@@ -51,5 +52,26 @@ try {
  from pg_class where relnamespace='studio'::regnamespace and relkind='r'`);
  assert.equal(probes.rows[0].n,0); assert.equal(probes.rows[0].nf,0);
  console.log('PASS all studio tables enable and force RLS');
- console.log('LIMIT: synthetic SQL auth and storage stubs, not actual Supabase JWT verification, HTTP Storage or PostgREST; no live credentials; concurrency and write RPC remain pending.');
+ const w='10000000-0000-0000-0000-000000000001', other='10000000-0000-0000-0000-000000000002';
+ const fixture=s.slice(s.indexOf('insert into auth.users'),s.indexOf('-- Authenticated checks;'));
+ await db.exec('begin;'+fixture+'commit;');
+ await db.exec(independentSetup(w));
+ const as=async who=>{
+  await db.exec('reset role;');
+  await db.exec(who==='anon'?'set role anon;':'set role authenticated;');
+  await db.query("select set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claims',$2,false)",[who==='anon'?'':who==='a'?w:other,JSON.stringify({sub:who==='a'?w:who==='b'?other:null,role:who==='anon'?'anon':'authenticated'})]);
+ };
+ const save=async(who,p)=>{await as(who);return(await db.query('select api.save_review_commit($1,$2,$3,$4,$5,$6::jsonb) result',[p.p_run,p.p_week,p.p_expected_head,p.p_intent_token,p.p_reason,JSON.stringify(p.p_operations)])).rows[0].result};
+ const reject=async(who,p,code)=>{await assert.rejects(()=>save(who,p),err=>!code||err.code===code,code)};
+ const read=async(view,run)=>{await as('a');return(await db.query('select * from api.'+view+' where run_id=$1',[run])).rows};
+ const reviewChecks=await reviewCases({save,reject,read,reconnect:async()=>{await as('b');await as('a')}});
+ assert.equal(reviewChecks,9);
+ const saveCheckpoint=async(who,p)=>{await as(who);return(await db.query('select api.save_checkpoint($1,$2,$3,$4::jsonb) result',[p.p_run,p.p_expected_write_token,p.p_write_token,JSON.stringify(p.p_checkpoint)])).rows[0].result};
+ await checkpointCases({save:saveCheckpoint,read,reject:async(who,p,code)=>assert.rejects(()=>saveCheckpoint(who,p),err=>!code||err.code===code,code),reconnect:async()=>{await as('b');await as('a')}});
+
+ await as('a');
+ await assert.rejects(()=>db.exec("update studio.drawing_version set label='modified'"),e=>e.code==='42501');
+ assert.equal((await db.query("select pg_has_role('authenticated','studio_review_writer','MEMBER') as member")).rows[0].member,false);
+ console.log('PASS browser roles cannot update versions or assume writer role');
+ console.log('LIMIT: synthetic SQL auth and storage stubs, not actual Supabase JWT verification, HTTP Storage or PostgREST; no live credentials; full concurrency, source import and restore remain pending.');
 } catch(e) { process.exitCode=1; console.error(String(e)); } finally { await db.close(); }

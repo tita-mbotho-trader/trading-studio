@@ -1,0 +1,64 @@
+name: Stage 07 validation
+
+on:
+  push:
+    branches: [main, 'implementation/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stage07-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prototype:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:domain
+      - run: npm run test:transport
+      - run: npm run test:database
+      - run: npm run test:database:pg19
+      - run: npm run test:browser
+  supabase-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.84.2'
+      - name: Start disposable local stack
+        working-directory: db
+        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,supavisor > /tmp/studio-supabase-start.log 2>&1
+      - name: Test real database, identity, API and private storage
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd db && supabase status -o env) > /tmp/studio-supabase.env
+          chmod 600 /tmp/studio-supabase.env
+          set -a
+          source /tmp/studio-supabase.env
+          set +a
+          rm -f /tmp/studio-supabase.env
+          node tests/supabase.integration.mjs
+      - name: Stop disposable local stack
+        if: always()
+        working-directory: db
+        run: supabase stop --no-backup >/dev/null 2>&1

@@ -1,0 +1,20 @@
+node_modules/
+dist/
+.env
+.env.*
+!*.example
+playwright-report/
+test-results/
+
+# Private trading evidence and deployment credentials
+*.local
+*.pem
+*.key
+*.pfx
+*.p12
+private/
+imports/
+exports/
+reports/
+supabase/.temp/
+supabase/.branches/

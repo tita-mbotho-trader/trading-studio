@@ -44,23 +44,29 @@ jobs:
       - uses: supabase/setup-cli@v3
         with:
           version: '2.84.2'
-      - name: Start disposable local stack
+      - name: Start validated Stage 07.2 baseline
         working-directory: db
+        shell: bash
         run: |
+          # Start exactly the previously verified eight-migration baseline.
+          # Restore the ninth migration before applying it explicitly below.
+          migration=supabase/migrations/20261231000900_review_commit.sql
+          temp=$(mktemp)
+          mv "$migration" "$temp"
+          trap 'mv "$temp" "$migration"' EXIT
           if ! supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,supavisor > /tmp/studio-supabase-start.log 2>&1; then
-            python3 - <<'PYLOG'
-          import re
-          from pathlib import Path
-          for line in Path('/tmp/studio-supabase-start.log').read_text(errors='replace').splitlines():
-              if re.search(r'Applying migration|ERROR:|SQLSTATE|failed to|unhealthy|Error response|permission denied|not found', line, re.I):
-                  line = re.sub(r'(?i)(?:postgres(?:ql)?|https?)://[^\s]+', '[redacted-url]', line)
-                  line = re.sub(r'eyJ[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){1,2}|sb_(?:secret|publishable)_[A-Za-z0-9_-]+', '[redacted-key]', line)
-                  if re.search(r'password|service.role.key|jwt.secret|access.token|authorization|api.key', line, re.I):
-                      continue
-                  print(line[:500])
-          PYLOG
+            python3 ../tests/ci-diagnostics.py /tmp/studio-supabase-start.log
             exit 1
           fi
+      - name: Apply Stage 07.3 migration to real local database
+        working-directory: db
+        shell: bash
+        run: |
+          if ! supabase migration up --local > /tmp/studio-supabase-upgrade.log 2>&1; then
+            python3 ../tests/ci-diagnostics.py /tmp/studio-supabase-upgrade.log
+            exit 1
+          fi
+          echo "Stage 07.3 migration applied successfully"
       - name: Test real database, identity, API and private storage
         shell: bash
         run: |

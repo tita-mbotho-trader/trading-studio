@@ -64,6 +64,10 @@ jobs:
         run: |
           if ! supabase migration up --local > /tmp/studio-supabase-upgrade.log 2>&1; then
             python3 ../tests/ci-diagnostics.py /tmp/studio-supabase-upgrade.log
+            for container in $(docker ps -a --filter name=supabase_db_trading-studio-stage07 --format '{{.ID}}'); do
+              docker logs --tail 100 "$container" > /tmp/studio-postgres-failure.log 2>&1 || true
+              python3 ../tests/ci-diagnostics.py /tmp/studio-postgres-failure.log
+            done
             exit 1
           fi
           echo "Stage 07.3 migration applied successfully"

@@ -4,7 +4,12 @@ begin;
 create role studio_review_writer nologin noinherit nobypassrls;
 -- A hosted Supabase migration role cannot grant custom roles USAGE on auth.
 -- Resolve the trusted request subject through a narrowly granted, argument-free helper.
-grant studio_review_writer to current_user with set true;
+-- Resolve the literal role name safely: Supabase role hooks have had crashes
+-- when a GRANT names CURRENT_USER directly.
+do $grant_writer$
+begin
+ execute format('grant studio_review_writer to %I with set true, inherit false',current_user);
+end $grant_writer$;
 grant usage on schema studio, api to studio_review_writer;
 create function studio.review_subject() returns uuid
 language sql stable security definer set search_path=pg_catalog as $$ select auth.uid() $$;
@@ -314,10 +319,10 @@ begin
  return jsonb_build_object('committed_seq',n::text,'head_seq',n::text,'replayed',false,'objects',results);
 end $$;
 revoke all on function api.save_review_commit(uuid,uuid,text,uuid,text,jsonb) from public,anon,authenticated;
+grant execute on function api.save_review_commit(uuid,uuid,text,uuid,text,jsonb) to authenticated;
 grant create on schema api to studio_review_writer;
 alter function api.save_review_commit(uuid,uuid,text,uuid,text,jsonb) owner to studio_review_writer;
 revoke create on schema api from studio_review_writer;
-grant execute on function api.save_review_commit(uuid,uuid,text,uuid,text,jsonb) to authenticated;
 -- Checkpoint is independent of review commits: saving a cursor never completes a review/stage.
 grant select, insert on studio.run_checkpoint to studio_review_writer;
 grant update (stage_no,week_id,trade_review_id,view_mode,cutoff,timeframe,visible_start,visible_end,saved_seq,write_token,updated_at)
@@ -372,8 +377,8 @@ begin
  return jsonb_build_object('saved_seq',s::text,'write_token',p_write_token,'replayed',false);
 end $$;
 revoke all on function api.save_checkpoint(uuid,uuid,uuid,jsonb) from public,anon,authenticated;
+grant execute on function api.save_checkpoint(uuid,uuid,uuid,jsonb) to authenticated;
 grant create on schema api to studio_review_writer;
 alter function api.save_checkpoint(uuid,uuid,uuid,jsonb) owner to studio_review_writer;
 revoke create on schema api from studio_review_writer;
-grant execute on function api.save_checkpoint(uuid,uuid,uuid,jsonb) to authenticated;
 commit;

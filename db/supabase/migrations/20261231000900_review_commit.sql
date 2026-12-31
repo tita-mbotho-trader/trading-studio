@@ -2,23 +2,29 @@
 -- Source import/publication, historical-evidence verification and restore stay closed.
 begin;
 create role studio_review_writer nologin noinherit nobypassrls;
-grant usage on schema studio, api, auth to studio_review_writer;
-grant execute on function auth.uid() to studio_review_writer;
+-- A hosted Supabase migration role cannot grant custom roles USAGE on auth.
+-- Resolve the trusted request subject through a narrowly granted, argument-free helper.
+grant studio_review_writer to current_user with set true;
+grant usage on schema studio, api to studio_review_writer;
+create function studio.review_subject() returns uuid
+language sql stable security definer set search_path=pg_catalog as $$ select auth.uid() $$;
+revoke all on function studio.review_subject() from public,anon,authenticated;
+grant execute on function studio.review_subject() to studio_review_writer;
 
 -- The command role cannot mutate original evidence, existing revision rows or root identities.
 grant select (workspace_id, run_id, state, head_seq) on studio.backtest_run to studio_review_writer;
 grant update (head_seq) on studio.backtest_run to studio_review_writer;
 create policy review_writer_read on studio.backtest_run for select to studio_review_writer
- using (workspace_id = (select auth.uid()));
+ using (workspace_id = (select studio.review_subject()));
 create policy review_writer_head on studio.backtest_run for update to studio_review_writer
- using (workspace_id = (select auth.uid()) and state = 'ready')
- with check (workspace_id = (select auth.uid()) and state = 'ready');
+ using (workspace_id = (select studio.review_subject()) and state = 'ready')
+ with check (workspace_id = (select studio.review_subject()) and state = 'ready');
 grant select (workspace_id, run_id, id, opened_at) on studio.actual_trade to studio_review_writer;
 create policy review_writer_read on studio.actual_trade for select to studio_review_writer
- using (workspace_id = (select auth.uid()));
+ using (workspace_id = (select studio.review_subject()));
 grant select on studio.review_week to studio_review_writer;
 create policy review_writer_read on studio.review_week for select to studio_review_writer
- using (workspace_id = (select auth.uid()));
+ using (workspace_id = (select studio.review_subject()));
 
 do $role$
 declare t text;
@@ -28,8 +34,8 @@ begin
   'drawing','drawing_version','drawing_anchor','run_lesson','run_lesson_version']
  loop
   execute format('grant select, insert on studio.%I to studio_review_writer',t);
-  execute format('create policy review_writer_read on studio.%I for select to studio_review_writer using (workspace_id = (select auth.uid()))',t);
-  execute format('create policy review_writer_append on studio.%I for insert to studio_review_writer with check (workspace_id = (select auth.uid()))',t);
+  execute format('create policy review_writer_read on studio.%I for select to studio_review_writer using (workspace_id = (select studio.review_subject()))',t);
+  execute format('create policy review_writer_append on studio.%I for insert to studio_review_writer with check (workspace_id = (select studio.review_subject()))',t);
  end loop;
 end $role$;
 
@@ -97,7 +103,7 @@ create function api.save_review_commit(p_run uuid, p_week uuid, p_expected_head 
  p_intent_token uuid, p_reason text, p_operations jsonb)
 returns jsonb language plpgsql security definer set search_path=pg_catalog as $$
 declare
- w uuid := auth.uid();
+ w uuid := studio.review_subject();
  h bigint; n bigint; expected bigint; run_state text; digest text; existing studio.review_commit%rowtype;
  wk studio.review_week%rowtype; op jsonb; a jsonb; results jsonb:='[]'::jsonb;
  kind text; root uuid; prior bigint; actual bigint; old_state text; new_state text;
@@ -316,13 +322,13 @@ grant execute on function api.save_review_commit(uuid,uuid,text,uuid,text,jsonb)
 grant select, insert on studio.run_checkpoint to studio_review_writer;
 grant update (stage_no,week_id,trade_review_id,view_mode,cutoff,timeframe,visible_start,visible_end,saved_seq,write_token,updated_at)
  on studio.run_checkpoint to studio_review_writer;
-create policy review_writer_read on studio.run_checkpoint for select to studio_review_writer using (workspace_id=(select auth.uid()));
-create policy review_writer_insert on studio.run_checkpoint for insert to studio_review_writer with check (workspace_id=(select auth.uid()));
-create policy review_writer_update on studio.run_checkpoint for update to studio_review_writer using (workspace_id=(select auth.uid())) with check (workspace_id=(select auth.uid()));
+create policy review_writer_read on studio.run_checkpoint for select to studio_review_writer using (workspace_id=(select studio.review_subject()));
+create policy review_writer_insert on studio.run_checkpoint for insert to studio_review_writer with check (workspace_id=(select studio.review_subject()));
+create policy review_writer_update on studio.run_checkpoint for update to studio_review_writer using (workspace_id=(select studio.review_subject())) with check (workspace_id=(select studio.review_subject()));
 create function api.save_checkpoint(p_run uuid, p_expected_write_token uuid, p_write_token uuid, p_checkpoint jsonb)
 returns jsonb language plpgsql security definer set search_path=pg_catalog as $$
 declare
- w uuid:=auth.uid(); h bigint; s bigint; st text; existing studio.run_checkpoint%rowtype;
+ w uuid:=studio.review_subject(); h bigint; s bigint; st text; existing studio.run_checkpoint%rowtype;
  wk uuid; tr uuid; stage smallint; mode text; tf text; cut timestamptz; first_time timestamptz; last_time timestamptz;
 begin
  if w is null then raise exception 'checkpoint unavailable' using errcode='42501'; end if;

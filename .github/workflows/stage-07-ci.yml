@@ -1,0 +1,108 @@
+name: Stage 07 validation
+
+on:
+  push:
+    branches: [main, 'implementation/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stage07-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prototype:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:domain
+      - run: npm run test:transport
+      - run: node --test tests/recovery-bundle.test.mjs
+      - run: node --test tests/import-parser.test.mjs
+      - run: STUDIO_PORTABLE_PARSER=1 node --test tests/import-parser.test.mjs
+      - run: node --test tests/edge-import.test.mjs
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check --config db/supabase/functions/studio-import/deno.json db/supabase/functions/studio-import/index.ts
+      - run: deno test --config db/supabase/functions/studio-import/deno.json tests/edge-runtime.test.ts
+      - run: node --test tests/gateway.test.mjs
+      - run: npm run test:database
+      - run: npm run test:database:pg19
+      - run: npm run test:browser
+      - run: node --experimental-strip-types --test tests/metrics.test.mjs
+      - run: node tests/application.browser.mjs
+  supabase-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.84.2'
+      - name: Allocate private temporary drill directory
+        shell: bash
+        run: |
+          umask 077
+          drill=$(mktemp -d "$RUNNER_TEMP/studio-recovery.XXXXXXXX")
+          echo "STUDIO_RECOVERY_DIR=$drill" >> "$GITHUB_ENV"
+          echo "STUDIO_DISPOSABLE_RECOVERY=1" >> "$GITHUB_ENV"
+      - name: Start disposable source database and apply twelve migrations
+        run: bash tests/start-disposable-supabase.sh
+      - name: Test real database, API, concurrent writes, network faults and backup
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          (cd db && supabase status -o env) > "$STUDIO_RECOVERY_DIR/source.env"
+          set -a
+          source "$STUDIO_RECOVERY_DIR/source.env"
+          set +a
+          rm -f "$STUDIO_RECOVERY_DIR/source.env"
+          node tests/supabase.integration.mjs
+      - name: Dispose source and initialize a fresh restore target
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd db && supabase stop --no-backup >/dev/null 2>&1)
+          bash tests/start-disposable-supabase.sh
+      - name: Restore and verify all persisted data and file bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          (cd db && supabase status -o env) > "$STUDIO_RECOVERY_DIR/target.env"
+          set -a
+          source "$STUDIO_RECOVERY_DIR/target.env"
+          set +a
+          rm -f "$STUDIO_RECOVERY_DIR/target.env"
+          node tests/recovery-drill.mjs restore
+          node tests/import.integration.mjs
+          node tests/connected.integration.mjs
+      - name: Stop disposable local stack and remove private backup
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd db && supabase stop --no-backup >/dev/null 2>&1) || true
+          if [[ ${STUDIO_RECOVERY_DIR:-} == "$RUNNER_TEMP"/studio-recovery.* ]]; then
+            rm -rf -- "$STUDIO_RECOVERY_DIR"
+          fi
+          rm -f -- "$RUNNER_TEMP/studio-supabase-start.log" "$RUNNER_TEMP/studio-supabase-upgrade.log"

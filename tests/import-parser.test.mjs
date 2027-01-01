@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseImportFiles} from '../server/import-worker.mjs';
+import {parseImportFiles as pythonParser} from '../server/import-worker.mjs';
+import {parseImport} from '../db/supabase/functions/_shared/import-parser.mjs';
+const parseImportFiles=process.env.STUDIO_PORTABLE_PARSER==='1'?parseImport:pythonParser;
 import {chartFixture,reportFixture,mt5ReportFixture,fixtures} from './import-fixtures.mjs';
 const read=(chart,report,adapter='jforex-v1',offset=0)=>parseImportFiles(adapter,offset,Buffer.from(typeof chart==='string'?chart:JSON.stringify(chart)),Buffer.from(typeof report==='string'?report:JSON.stringify(report)));
 test('JForex exact facts, two same-time trades, drawings, gap and separate price evidence',()=>{

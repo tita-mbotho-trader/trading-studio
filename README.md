@@ -29,7 +29,7 @@ npm run build
 npm run test:browser
 ```
 
-The browser test uses a Linux Chromium binary. PostgreSQL 17 and 19 PGlite checks use minimal SQL-only Auth and Storage stubs. The separate CI Supabase job is designed to run a real, disposable local stack and exercise Auth, PostgREST and private Storage. See [Stage 07 engineering notes](docs/engineering/stage-07.md), [Stage 07.3 durable review API](docs/engineering/stage-07-3.md), and [Stage 07.4 concurrency and recovery drill](docs/engineering/stage-07-4.md).
+The browser test uses a Linux Chromium binary. PostgreSQL 17 and 19 PGlite checks use minimal SQL-only Auth and Storage stubs. The separate CI Supabase job is designed to run a real, disposable local stack and exercise Auth, PostgREST and private Storage. See [Stage 07 engineering notes](docs/engineering/stage-07.md), [Stage 07.3 durable review API](docs/engineering/stage-07-3.md), and [Stage 07.4 concurrency and recovery drill](docs/engineering/stage-07-4.md), and [Stage 07.5 import contract](docs/engineering/stage-07-5.md).
 
 ## Architecture
 

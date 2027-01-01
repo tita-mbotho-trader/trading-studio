@@ -15,7 +15,8 @@ The application is an engineering spike, not a production release. No personal t
 
 - Stage 07.2 CI verified the actual local Supabase stack (Auth token, HTTP read contract, private Storage and isolation).
 - Stage 07.3 adds bounded review-save and resume-checkpoint commands. See [scope and tests](stage-07-3.md). Stage 07.4 adds bounded concurrent HTTP save tests and a disposable recovery drill. See [scope and limitations](stage-07-4.md).
-- Frontend persistence wiring, hosted environment validation, import validation, operational backup automation and production disaster-recovery rehearsal.
+- Stage 07.5 implements a trusted-worker import and explicit transactional publication. See [scope and contract](stage-07-5.md).
+- Frontend persistence wiring, hosted environment validation, real-data acceptance, operational backup automation and production disaster-recovery rehearsal.
 - Production security review, accessibility and user approval of final UI. No GitHub Pages deployment until later approval.
 
 PGlite stubs do not establish end-to-end Supabase security. A green integration job would prove only the tested local scenarios. It would not certify production readiness.

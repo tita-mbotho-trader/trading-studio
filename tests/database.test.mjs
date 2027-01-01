@@ -1,12 +1,14 @@
 const { PGlite } = await import(process.env.PGLITE_ENGINE === 'pg19' ? '@electric-sql/pglite' : '@electric-sql/pglite-pg17');
 import { readFile, readdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import {sqlImportCases} from './import-cases.mjs';
 import { reviewCases, checkpointCases, independentSetup } from './review-commit.cases.mjs';
 const db = new PGlite();
 const path = new URL('../db/supabase/', import.meta.url);
 const boot = `
 create role anon nologin;
 create role authenticated nologin;
+create role service_role nologin;
 create schema auth;
 create schema storage;
 create table auth.users (id uuid primary key, aud text, role text, email text);
@@ -32,7 +34,7 @@ try {
   catch(e){ console.error('FAILED MIGRATION',f,e.message,e.code,e.detail??'',e.position??''); throw e; }
   console.log('PASS migration', f); pass++;
  }
- assert.equal(pass,9);
+ assert.equal(pass,10);
  const counts=(await db.query(`select
  (select count(*)::int from pg_tables where schemaname='studio') tables,
  (select count(*)::int from pg_tables where schemaname='studio' and rowsecurity) rls_tables,
@@ -73,5 +75,6 @@ try {
  await assert.rejects(()=>db.exec("update studio.drawing_version set label='modified'"),e=>e.code==='42501');
  assert.equal((await db.query("select pg_has_role('authenticated','studio_review_writer','MEMBER') as member")).rows[0].member,false);
  console.log('PASS browser roles cannot update versions or assume writer role');
- console.log('LIMIT: synthetic SQL auth and storage stubs, not actual Supabase JWT verification, HTTP Storage or PostgREST; no live credentials; full concurrency, source import and restore remain pending.');
+ await sqlImportCases(db,w,other);
+ console.log('LIMIT: synthetic SQL auth and storage stubs, not actual Supabase JWT verification, HTTP Storage or PostgREST; no live credentials; real Auth/Storage import, concurrency and restore require integration CI.');
 } catch(e) { process.exitCode=1; console.error(String(e)); } finally { await db.close(); }

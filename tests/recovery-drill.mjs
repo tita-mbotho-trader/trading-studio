@@ -55,7 +55,7 @@ const get=async promise=>{const {data,error}=await promise;assert(!error,'Local 
 const deny=async promise=>{const {error}=await promise;assert(error,'Forbidden restored operation unexpectedly succeeded')};
 async function migrationFingerprint(s){
  const files=(await readdir(migrations)).filter(f=>f.endsWith('.sql')).sort();
- assert.equal(files.length,9,'Expected approved nine migrations');
+ assert.equal(files.length,10,'Expected approved ten migrations');
  const versions=files.map(f=>f.split('_')[0]);
  const applied=s.query("select json_agg(version order by version) from supabase_migrations.schema_migrations;");
  assert.deepEqual(applied,versions,'Local database is not on the approved migration set');

@@ -33,6 +33,24 @@ const dd=async(p,label,match)=>{
 };
 const save=async p=>{await p.getByRole('button',{name:'Save review change'}).click();await p.getByText('Review saved. Original evidence unchanged.',{exact:true}).waitFor({timeout:30000})};
 const p=await browser.newPage({viewport:{width:1440,height:920}});
+ // Let the actual authenticated network request complete, then simulate a lost response
+ // at the fetch boundary. Native fetch is wrapped before the Supabase client captures it.
+ await p.addInitScript(()=>{
+  const realFetch=globalThis.fetch.bind(globalThis);
+  globalThis.__studioDropNextReviewResponse=false;
+  globalThis.__studioDroppedReviewResponse=false;
+  globalThis.fetch=async(input,init)=>{
+   const response=await realFetch(input,init);
+   const url=typeof input==='string'?input:input instanceof URL?input.href:input.url;
+   const method=(init?.method??(input instanceof Request?input.method:'GET')).toUpperCase();
+   if(globalThis.__studioDropNextReviewResponse&&method==='POST'&&new URL(url,location.href).pathname.endsWith('/rpc/save_review_commit')&&response.ok){
+    globalThis.__studioDropNextReviewResponse=false;
+    globalThis.__studioDroppedReviewResponse=true;
+    throw new TypeError('Synthetic response lost after confirmed server success');
+   }
+   return response;
+  };
+ });
 try{
  await signIn(p,users.a);
  stage='create run';
@@ -75,18 +93,20 @@ try{
  await p.getByRole('button',{name:'Add lesson'}).click();
  await p.getByLabel('Lesson title',{exact:true}).fill('Synthetic persistence lesson');
  await p.getByLabel('Observation',{exact:true}).fill('Original source remained unchanged.');
- let sent;
- const lost=async route=>{
-  if(route.request().method()!=='POST'||sent){await route.continue();return}
-  sent=route.request().postData();const resp=await route.fetch();assert(resp.ok());await route.abort();
- };await p.route('**/rest/v1/rpc/save_review_commit',lost);
+ const requests=[];
+ const capture=r=>{if(r.method()==='POST'&&new URL(r.url()).pathname.endsWith('/rpc/save_review_commit'))requests.push(r.postData())};
+ p.on('request',capture);
+ await p.evaluate(()=>{globalThis.__studioDropNextReviewResponse=true});
  await p.getByRole('button',{name:'Save review change'}).click();
  await p.getByRole('button',{name:'Retry save',exact:true}).waitFor({timeout:30000});
- assert(sent);
- await p.unroute('**/rest/v1/rpc/save_review_commit',lost);
- let retried;p.on('request',r=>{if(r.method()==='POST'&&r.url().includes('/rpc/save_review_commit'))retried=r.postData()});
+ assert(await p.evaluate(()=>globalThis.__studioDroppedReviewResponse));
+ assert.equal(requests.length,1);
+ const sent=requests[0];
  await p.getByRole('button',{name:'Retry save',exact:true}).click();
  await p.getByText('Review saved. Original evidence unchanged.',{exact:true}).waitFor({timeout:30000});
+ assert.equal(requests.length,2);
+ const retried=requests[1];
+ p.off('request',capture);
  assert.deepEqual(JSON.parse(retried),JSON.parse(sent));assert.equal(await p.getByText('Synthetic persistence lesson',{exact:true}).count(),1);
  stage='blind cutoffs and checkpoint';
  await dd(p,'Review mode','At entry');await p.waitForFunction(()=>document.querySelector('[data-testid="connected-cutoff"]')?.textContent.includes('1 complete H1'));

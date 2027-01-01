@@ -15,7 +15,7 @@ npm run build
 npm run preview
 ```
 
-Open the local Vite URL. The app uses hash routing and relative assets, so the build can run at a non-root path. The UI draft repository is still volatile. The gated backend now has a tested review-commit and resume-checkpoint RPC prototype; browser integration is deferred to application implementation.
+Open the local Vite URL. The app uses hash routing and relative assets, so the build can run at a non-root path. The default Vite demo uses synthetic data and volatile drafts. The separate Stage 07.6 connected workspace uses the gated local server, authenticated immutable import, review-commit and resume-checkpoint APIs. See the connected workspace notes before running it.
 
 ## Validation
 

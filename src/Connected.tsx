@@ -10,8 +10,8 @@ const err=(e:unknown)=>e instanceof Error?e.message:'Request failed'
 const toUTC=(s:string)=>{if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(s))throw Error('Enter a UTC date and time');return new Date(s+'Z').toISOString()}
 const labelRun=(r:Row)=>dateLabel(r.test_start)+' → '+dateLabel(r.test_end)+' · '+r.rr_risk+':'+r.rr_reward+' · '+r.experiment_kind.replaceAll('_',' ')
 const v=(s:unknown)=>s==null?'':String(s)
-function Field({name,label,initial='',type='text',required=true}:{name:string;label:string;initial?:string;type?:string;required?:boolean}){return <label className="connected-field">{label}<input name={name} type={type} defaultValue={initial} required={required}/></label>}
-function Pick({name,label,values,initial,required=true}:{name:string;label:string;values:{value:string;label:string}[];initial?:string;required?:boolean}){return <label className="connected-field">{label}<select name={name} required={required} defaultValue={initial??''}><option value="">Choose…</option>{values.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>}
+function Field({name,label,initial='',type='text',required=true}:{name:string;label:string;initial?:string;type?:string;required?:boolean}){return <label className="connected-field">{label}<input aria-label={label} name={name} type={type} defaultValue={initial} required={required}/></label>}
+function Pick({name,label,values,initial,required=true}:{name:string;label:string;values:{value:string;label:string}[];initial?:string;required?:boolean}){return <label className="connected-field">{label}<select aria-label={label} name={name} required={required} defaultValue={initial??''}><option value="">Choose…</option>{values.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>}
 const options=(values:string[])=>values.map(value=>({value,label:value.replaceAll('_',' ')}))
 function Status({error,notice}:{error:string;notice?:string}){return <>{error&&<Alert type="error" showIcon message={error}/>}{notice&&<Alert type="success" showIcon message={notice}/>}</>}
 export default function Connected(){

@@ -17,8 +17,9 @@ export function parseImportFiles(adapter,offsetMinutes,chart,report){
  if(p.error||p.status!==0)throw new ImportError(p.status===2&&/^[a-zA-Z0-9_ ]{1,80}$/.test(p.stderr)?p.stderr:'parser_failed');
  try{return JSON.parse(p.stdout);}catch{throw new ImportError('parser_invalid_output');}
 }
-export function createImportWorker({url,serviceKey}){
- if(!['localhost','127.0.0.1','[::1]'].includes(new URL(url).hostname)||!serviceKey)throw new Error('Disposable loopback service only');
+export function createImportWorker({url,serviceKey,allowHosted=false}){
+ const u=new URL(url),local=u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname);
+ if((!local&&!(allowHosted&&u.protocol==='https:'))||u.username||u.password||u.pathname!=='/'||u.search||u.hash||!serviceKey)throw new Error('Invalid server-side service configuration');
  const admin=createClient(url,serviceKey,{db:{schema:'api'},auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
  const owner=async token=>{
   if(typeof token!=='string'||!token)throw new ImportError('unauthenticated',401);

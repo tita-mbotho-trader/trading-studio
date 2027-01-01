@@ -15,6 +15,7 @@ const server=createServer(async(req,res)=>{try{
  const url=new URL(req.url,'http://localhost'),path=url.pathname;
  if(path===base+'api/config')return json(res,{url:origin,publishableKey:token('anon')});
  if(path==='/auth/v1/token')return json(res,{access_token:token('authenticated'),token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,refresh_token:'synthetic-refresh',user});
+ if(path==='/rest/v1/rpc/save_application_change'){const chunks=[];for await(const chunk of req)chunks.push(chunk);const request=JSON.parse(Buffer.concat(chunks).toString());assert.equal(request.p_run,run.run_id);assert.equal(request.p_expected_head,run.head_seq);assert.equal(request.p_change.trade_id,trade.id);assert(request.p_change.reason);const exclude=request.p_change.disposition==='exclude';run.head_seq=String(Number(run.head_seq)+1);views.cleaned_actual_trade=exclude?[]:[trade];views.review_decision=[{id:'decision1',trade_id:trade.id,purpose:'cleaned_baseline'}];views.current_review_decision=[{root_id:'decision1',status:'active',disposition:request.p_change.disposition,reason:request.p_change.reason}];return json(res,{head_seq:run.head_seq,committed_seq:run.head_seq,replayed:false})}
  if(path.startsWith('/rest/v1/')){const rows=views[path.split('/').at(-1)]??[];return json(res,req.headers.accept?.includes('vnd.pgrst.object')?rows[0]:rows)}
  if(!path.startsWith(base))throw Error('path');const file=resolve(dist,path.slice(base.length)||'index.html');if(!file.startsWith(dist+'/'))throw Error('path');res.setHeader('Content-Type',({'.html':'text/html','.js':'application/javascript','.css':'text/css'})[extname(file)]??'application/octet-stream');res.end(await readFile(file))
  }catch{res.writeHead(404);res.end()}});
@@ -26,9 +27,10 @@ try{browser=await chromium.launch({executablePath:await binary.executablePath(),
  await p.getByText('Synthetic lesson',{exact:true}).waitFor({timeout:15000});
  const nav=label=>p.getByRole('button',{name:label,exact:true}).click();
  await nav('Trade history');await p.getByText('T01',{exact:true}).waitFor();
+ await p.getByRole('button',{name:'Exclude',exact:true}).click();await p.getByLabel('Reason / observation').fill('Synthetic test exclusion');await p.getByRole('button',{name:'Save',exact:true}).click();await p.getByRole('button',{name:'Reinclude',exact:true}).waitFor();await p.getByRole('button',{name:'Reinclude',exact:true}).click();await p.getByLabel('Reason / observation').fill('Synthetic reinclusion');await p.getByRole('button',{name:'Save',exact:true}).click();await p.getByRole('button',{name:'Exclude',exact:true}).waitFor();
  await nav('Analytics');await p.getByText('25.00 USD',{exact:true}).first().waitFor();
  await nav('Lessons learnt');await p.getByText('Synthetic lesson',{exact:true}).waitFor();
- await nav('News & research');await p.getByText('Recorded news events',{exact:true}).waitFor();
+ await nav('News & research');await p.getByText('Recorded news events',{exact:true}).waitFor();await p.getByRole('button',{name:'Add news event',exact:true}).click();await p.getByLabel('Event title').fill('Synthetic event');await p.getByRole('button',{name:'Cancel',exact:true}).click();
  await nav('Settings & export');await p.getByRole('button',{name:'Export review snapshot'}).waitFor();
  await p.setViewportSize({width:390,height:844});await p.waitForTimeout(200);assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
  assert.equal(errors.length,0,errors.join('\n'));console.log('PASS authenticated application navigation, owner-read views, analytics, trade history, lessons, research, export surface and mobile layout (synthetic HTTP)');

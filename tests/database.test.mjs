@@ -1,9 +1,10 @@
 const { PGlite } = await import(process.env.PGLITE_ENGINE === 'pg19' ? '@electric-sql/pglite' : '@electric-sql/pglite-pg17');
 import { readFile, readdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
 import {sqlImportCases} from './import-cases.mjs';
 import {connectedSQLCases} from './connected-cases.mjs';
-import { reviewCases, checkpointCases, independentSetup } from './review-commit.cases.mjs';
+import { reviewCases, checkpointCases, independentSetup, RUN, WEEK } from './review-commit.cases.mjs';
 const db = new PGlite();
 const path = new URL('../db/supabase/', import.meta.url);
 const boot = `
@@ -35,7 +36,7 @@ try {
   catch(e){ console.error('FAILED MIGRATION',f,e.message,e.code,e.detail??'',e.position??''); throw e; }
   console.log('PASS migration', f); pass++;
  }
- assert.equal(pass,11);
+ assert.equal(pass,12);
  const counts=(await db.query(`select
  (select count(*)::int from pg_tables where schemaname='studio') tables,
  (select count(*)::int from pg_tables where schemaname='studio' and rowsecurity) rls_tables,
@@ -76,6 +77,35 @@ try {
  await assert.rejects(()=>db.exec("update studio.drawing_version set label='modified'"),e=>e.code==='42501');
  assert.equal((await db.query("select pg_has_role('authenticated','studio_review_writer','MEMBER') as member")).rows[0].member,false);
  console.log('PASS browser roles cannot update versions or assume writer role');
+ await as('a');
+ const appHead=async()=> (await db.query('select head_seq from api.backtest_run where run_id=$1',[RUN])).rows[0].head_seq;
+ const command=async(change,head,token=randomUUID())=>(await db.query('select api.save_application_change($1,$2,$3,$4::jsonb) result',[RUN,head,token,JSON.stringify(change)])).rows[0].result;
+ const original=await read('actual_trade',RUN), cleaned=await read('cleaned_actual_trade',RUN);
+ const target=cleaned[0].id, initial=await appHead(), token=randomUUID(), decision={kind:'decision',trade_id:target,disposition:'exclude',reason:'Synthetic exclusion'};
+ await as('b');await assert.rejects(()=>command(decision,initial,token),e=>e.code==='42501');await as('a');
+ const excluded=await command(decision,initial,token);assert.equal((await command(decision,initial,token)).replayed,true);
+ await assert.rejects(()=>command({...decision,reason:'Different'},initial,token),e=>e.code==='22023');
+ await assert.rejects(()=>command(decision,initial),e=>e.code==='PT409');
+ assert.equal((await read('cleaned_actual_trade',RUN)).length,cleaned.length-1);
+ await command({...decision,disposition:'include'},excluded.head_seq);
+ assert.deepEqual(await read('actual_trade',RUN),original);
+ assert.equal((await read('cleaned_actual_trade',RUN)).length,cleaned.length);
+ const zone={kind:'zones',week_id:WEEK,reason:'Synthetic weekly levels',primary:[{price:'1.10',rationale:'low'},{price:'1.12',rationale:'high'}],midpoints:true};
+ await command(zone,await appHead());const z=(await read('current_zone_set',RUN)).find(x=>x.method_version==='manual-midpoint-v1');
+ assert(z);const lv=(await read('zone_level',RUN)).filter(x=>x.set_id===z.root_id&&x.set_seq===z.seq);assert.equal(lv.length,3);assert.equal(Number(lv.find(x=>x.tier==='secondary').price),1.11);
+ await assert.rejects(async()=>command({...zone,primary:[zone.primary[1],zone.primary[0]]},await appHead()));
+ assert.equal(await appHead(),z.seq);
+ await command(zone,await appHead());assert.equal((await read('zone_level',RUN)).filter(x=>x.set_id===z.root_id).length,6);
+ await command({kind:'scenario',title:'Synthetic TP study',selection:'cleaned',reason:'Compare outcomes separately'},await appHead());
+ assert((await read('scenario_version',RUN)).some(x=>x.title==='Synthetic TP study'));
+ const wh=(await db.query('select head_seq from api.workspace')).rows[0].head_seq;
+ const ev={title:'Synthetic USD event',currency:'USD',scheduled_at:'2026-06-01T10:00:00Z',source_url:'https://example.org',note:'Synthetic only'};
+ const nt=randomUUID();const saveNews=async()=>(await db.query('select api.save_news_event($1,$2,$3::jsonb) result',[wh,nt,JSON.stringify(ev)])).rows[0].result;
+ await saveNews();assert.equal((await saveNews()).replayed,true);
+ const event=(await db.query("select * from api.current_news_event where title='Synthetic USD event'")).rows[0];assert.equal(event.verification,'unverified');
+ await command({kind:'exposure',trade_id:target,event_id:event.root_id,event_seq:event.seq,classification:'uncertain',reason:'Manual hypothesis'},await appHead());
+ assert((await read('current_news_exposure',RUN)).some(x=>x.news_event_id===event.root_id));
+ console.log('PASS Stage 08 commands: exclusion/reinclude, tenancy, idempotency/stale rollback, zones/revisions, baseline scenario, news and exposure');
  await sqlImportCases(db,w,other);
  await connectedSQLCases(db,as,w);
  console.log('LIMIT: synthetic SQL auth and storage stubs, not actual Supabase JWT verification, HTTP Storage or PostgREST; no live credentials; real Auth/Storage import, concurrency and restore require integration CI.');

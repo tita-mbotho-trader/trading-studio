@@ -31,11 +31,13 @@ export const runList=[{id:RUN,name:'Independent 1:1 · synthetic fixture',instru
 export type Mode='preparation'|'entry'|'compare'|'weekly'
 export type Query={run:string;week:number;mode:Mode;tradeId:string|null}
 export function completedBars(bars:Bar[],from:number,to:number,cutoff:number){return bars.filter(b=>b.start>=from && b.end<=to && b.quality==='complete' && b.knownAt!==null && b.knownAt<=cutoff && b.end<=cutoff)}
-export function h4Bars(bars:Bar[]):Bar[]{
- const map=new Map<number,Bar[]>(); for(const b of bars){const k=b.start-b.start%(4*H);map.set(k,[...(map.get(k)||[]),b])}
- return [...map].flatMap(([start,list])=>{const a=list.sort((a,b)=>a.start-b.start);if(a.length!==4||a.some((b,i)=>b.start!==start+i*H||b.end!==b.start+H||b.quality!=='complete'||b.knownAt===null))return [];
- return [{start,end:start+4*H,knownAt:Math.max(...a.map(x=>x.knownAt!)),open:a[0].open,high:Math.max(...a.map(x=>x.high)),low:Math.min(...a.map(x=>x.low)),close:a[3].close,quality:'complete' as const}]}).sort((a,b)=>a.start-b.start)
+export function aggregateBars(bars:Bar[],input:number,output:number):Bar[]{
+ if(output<input||output%input!==0)return [];
+ const count=output/input,map=new Map<number,Bar[]>();for(const b of bars){const k=b.start-b.start%output;map.set(k,[...(map.get(k)||[]),b])}
+ return [...map].flatMap(([start,list])=>{const a=list.sort((a,b)=>a.start-b.start);if(a.length!==count||a.some((b,i)=>b.start!==start+i*input||b.end!==b.start+input||b.quality!=='complete'||b.knownAt===null))return [];
+ return [{start,end:start+output,knownAt:Math.max(...a.map(x=>x.knownAt!)),open:a[0].open,high:Math.max(...a.map(x=>x.high)),low:Math.min(...a.map(x=>x.low)),close:a[count-1].close,quality:'complete' as const}]}).sort((a,b)=>a.start-b.start)
 }
+export const h4Bars=(bars:Bar[])=>aggregateBars(bars,H,4*H)
 export function readReview(q:Query, drafts:Drawing[]=[]){
  const start=weekStart(q.week),end=start+W,t=trades.find(t=>t.id===q.tradeId&&t.run===q.run&&t.week===q.week)
  const blind=q.mode==='preparation'||q.mode==='entry', cutoff=q.mode==='preparation'?start:q.mode==='entry'?(t?.entry.time??start):end

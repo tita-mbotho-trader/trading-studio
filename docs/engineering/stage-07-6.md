@@ -3,7 +3,7 @@
 This is the **disposable local integration prototype**, not the hosted production service. The synthetic demo remains the default and makes no backend requests. The connected workspace is reached explicitly via `#/connected`.
 
 ## Run it
-- Start a disposable Supabase instance with the eleven approved migrations. An administrator must provision test Auth identities, workspace, project, approved strategy, provider/instrument specification and session calendar. Do not use broker, prop-firm, or production credentials.
+- Start a disposable Supabase instance with the approved migrations. An administrator must provision test Auth identities, workspace, project, approved strategy, provider/instrument specification and session calendar. Do not use broker, prop-firm, or production credentials.
 - Build with `npm run build`. In a server-only shell set `API_URL`, `ANON_KEY`, and `SERVICE_ROLE_KEY` from the loopback disposable Supabase stack. Run `node server/studio-server.mjs` (optional `STUDIO_PORT`, default 4174); open the logged loopback URL. The Node gateway serves static assets and public connection configuration; its server-role key never enters the browser build or config response. Loopback bind, host/origin checks, bounded requests, no cross-origin gateway access. It is not a production-hardened HTTP service.
 - Authenticate with the disposable user's email/password. No credentials or session token are persisted in browser storage by this prototype. After refresh/another device, sign in again. Only confirmed review data and saved cursor are durable across authenticated sessions.
 

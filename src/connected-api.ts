@@ -10,17 +10,24 @@ export type RunConfig={project_id:string;strategy_version_id:string;instrument_s
 export const iso=(n:number)=>new Date(n*1000).toISOString()
 export const seconds=(s:string)=>Date.parse(s)/1000
 export function unwrap<T>(r:{data:T|null;error:any}):T{if(r.error||r.data===null)throw Error(r.error?.code==='PT409'?'Conflict: refresh confirmed data before creating a new change.':r.error?.message??'No result');return r.data}
-const endpoint=(action:string)=>new URL('api/'+action,document.baseURI).href
-export async function connectedClient(){const r=await fetch(endpoint('config'),{cache:'no-store'});if(!r.ok)throw Error('Connected gateway unavailable. Start the local server.');const {url,publishableKey}=await r.json();return createReadClient(url,publishableKey)}
-export const list=async(c:Client,view:string,run?:string):Promise<Row[]>=>{
+const endpoint=(action:string)=>{
+ const configured=(import.meta as ImportMeta & {env:Record<string,string|undefined>}).env.VITE_STUDIO_GATEWAY_URL;
+ if(!configured)return new URL('api/'+action,document.baseURI).href;
+ const url=new URL(configured);if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||!url.pathname.endsWith('/'))throw Error('Invalid HTTPS gateway URL');
+ return new URL('api/'+action,url).href
+}
+export async function connectedClient(){const r=await fetch(endpoint('config'),{cache:'no-store'});if(!r.ok)throw Error('Connected gateway unavailable. Check the configured gateway.');const {url,publishableKey}=await r.json();return createReadClient(url,publishableKey)}
+export const list=async(c:Client,view:string,run?:string,columns='*'):Promise<Row[]>=>{
  // Explicit pagination; never silently take the PostgREST default 1,000.
- const out:Row[]=[];for(let i=0;i<50;i++){let q=c.from(view).select('*');if(run)q=q.eq(view==='import_batch_status'?'target_run_id':'run_id',run);
+ const out:Row[]=[];for(let i=0;i<50;i++){let q=c.from(view).select(columns);if(run)q=q.eq(view==='import_batch_status'?'target_run_id':'run_id',run);
  // Only callers below supply view names. Stable unique tie-breaking keys.
- const k:Record<string,string[]>={backtest_run:['run_id'],project:['id'],strategy_version:['id'],instrument_spec_version:['id'],instrument:['id'],session_calendar_version:['id'],import_batch_status:['id'],run_dataset:['dataset_id','role'],review_week:['id'],actual_trade:['id'],cleaned_actual_trade:['id'],review_decision:['id'],current_review_decision:['root_id'],current_news_event:['root_id'],news_exposure:['id'],current_news_exposure:['root_id'],research_scenario:['id'],source_drawing:['id'],source_drawing_anchor:['drawing_id','ordinal'],source_position_plan:['drawing_id'],drawing:['id'],current_drawing:['root_id'],drawing_anchor:['drawing_id','drawing_seq','ordinal'],mentor_position:['id'],current_mentor_position:['root_id'],trade_review:['id'],current_trade_review:['root_id'],missed_opportunity:['id'],current_missed_opportunity:['root_id'],run_lesson:['id'],current_run_lesson:['root_id'],current_review_week:['root_id'],run_checkpoint:['run_id']};
+ const k:Record<string,string[]>={backtest_run:['run_id'],project:['id'],strategy_version:['id'],instrument_spec_version:['id'],instrument:['id'],session_calendar_version:['id'],import_batch_status:['id'],run_dataset:['dataset_id','role'],review_week:['id'],actual_trade:['id'],cleaned_actual_trade:['id'],review_commit:['seq'],review_week_version:['root_id','seq'],review_decision_version:['root_id','seq'],drawing_version:['root_id','seq'],mentor_position_version:['root_id','seq'],trade_review_version:['root_id','seq'],missed_opportunity_version:['root_id','seq'],run_lesson_version:['root_id','seq'],zone_set_version:['root_id','seq'],news_exposure_version:['root_id','seq'],news_event_version:['root_id','seq'],review_decision:['id'],current_review_decision:['root_id'],current_news_event:['root_id'],news_exposure:['id'],current_news_exposure:['root_id'],research_scenario:['id'],workspace:['workspace_id'],zone_set:['id'],current_zone_set:['root_id'],zone_level:['set_id','set_seq','ordinal'],zone_evidence:['set_id','set_seq','level_key','id'],zone_set_dataset:['set_id','set_seq','dataset_id','dataset_role'],scenario_version:['root_id','seq'],analysis_baseline:['id'],baseline_dataset:['baseline_id','dataset_id','role'],source_drawing:['id'],source_drawing_anchor:['drawing_id','ordinal'],source_position_plan:['drawing_id'],drawing:['id'],current_drawing:['root_id'],drawing_anchor:['drawing_id','drawing_seq','ordinal'],mentor_position:['id'],current_mentor_position:['root_id'],trade_review:['id'],current_trade_review:['root_id'],missed_opportunity:['id'],current_missed_opportunity:['root_id'],run_lesson:['id'],current_run_lesson:['root_id'],current_review_week:['root_id'],run_checkpoint:['run_id']};
  if(!k[view])throw Error('Unsupported read');for(const col of k[view])q=q.order(col);
  const rows=unwrap(await q.range(i*500,i*500+499));out.push(...rows);if(rows.length<500)return out;
  }throw Error('Read exceeds prototype row limit; narrow the selection.')
 }
+export const applicationChange=async(c:Client,run:string,head:string,intent:string,change:Row)=>unwrap(await c.rpc('save_application_change',{p_run:run,p_expected_head:head,p_intent:intent,p_change:change}).retry(false))
+export const newsChange=async(c:Client,head:string,intent:string,event:Row)=>unwrap(await c.rpc('save_news_event',{p_expected_head:head,p_intent:intent,p_event:event}).retry(false))
 export const createDraft=async(c:Client,run:string,config:RunConfig)=>unwrap(await c.rpc('create_draft_run',{p_run:run,p_config:config}).retry(false))
 export const prepareWeeks=async(c:Client,run:string)=>unwrap(await c.rpc('prepare_review_weeks',{p_run:run}).retry(false))
 export const commitReview=async(c:Client,r:ReviewCommitRequest)=>unwrap(await saveReviewCommit(c,r))
@@ -53,6 +60,10 @@ export async function barsFor(c:Client,run:string,dataset:string,from:number,to:
 export function displayDrawings(run:string,week:Row,rows:Record<string,Row[]>):Drawing[]{
  const result:Drawing[]=[], at=seconds(week.week_start),end=seconds(week.week_end);
  const add=(id:string,layer:Drawing['layer'],kind:Drawing['kind'],anchors:Drawing['anchors'],extra:Partial<Drawing>={})=>{if(anchors.some(a=>!Number.isFinite(a.time)||!Number.isFinite(a.price)))return;result.push({id,layer,kind,anchors,run,week:week.week_index,availableAt:null,retrospective:true,...extra})}
+ for(const root of (rows.zone_set??[]).filter(r=>r.week_id===week.id)){
+  const v=(rows.current_zone_set??[]).find(r=>r.root_id===root.id);if(!v||v.state==='retired')continue;
+  for(const level of (rows.zone_level??[]).filter(l=>l.set_id===root.id&&l.set_seq===v.seq))add(level.level_key,level.tier,'level',[{time:at,price:Number(level.price)}],{label:level.label??level.tier+' C-zone'});
+ }
  for(const root of rows.drawing.filter(d=>d.week_id===week.id)){
   const v=rows.current_drawing.find(d=>d.root_id===root.id);if(!v||v.state==='retired'||v.is_hidden)continue;
   const anchors=rows.drawing_anchor.filter(a=>a.drawing_id===root.id&&a.drawing_seq===v.seq).sort((a,b)=>a.ordinal-b.ordinal).map(a=>({time:a.anchor_time?seconds(a.anchor_time):at,price:Number(a.price)}));

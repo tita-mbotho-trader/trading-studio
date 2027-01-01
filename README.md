@@ -22,17 +22,18 @@ Open the local Vite URL. The app uses hash routing and relative assets, so the b
 ```sh
 npm run test:domain
 npm run test:transport
+node --test tests/recovery-bundle.test.mjs
 npm run test:database
 npm run test:database:pg19
 npm run build
 npm run test:browser
 ```
 
-The browser test uses a Linux Chromium binary. PostgreSQL 17 and 19 PGlite checks use minimal SQL-only Auth and Storage stubs. The separate CI Supabase job is designed to run a real, disposable local stack and exercise Auth, PostgREST and private Storage. See [Stage 07 engineering notes](docs/engineering/stage-07.md) and [Stage 07.3 durable review API](docs/engineering/stage-07-3.md).
+The browser test uses a Linux Chromium binary. PostgreSQL 17 and 19 PGlite checks use minimal SQL-only Auth and Storage stubs. The separate CI Supabase job is designed to run a real, disposable local stack and exercise Auth, PostgREST and private Storage. See [Stage 07 engineering notes](docs/engineering/stage-07.md), [Stage 07.3 durable review API](docs/engineering/stage-07-3.md), and [Stage 07.4 concurrency and recovery drill](docs/engineering/stage-07-4.md).
 
 ## Architecture
 
 - React, TypeScript, Vite, Refine, Ant Design, Lightweight Charts.
-- Supabase PostgreSQL, Auth and private Storage (integration pending). Separate `studio` tables and `api` read contract; RLS enforced.
+- Supabase PostgreSQL, Auth and private Storage (disposable integration under CI; hosted setup pending). Separate `studio` tables and `api` read contract; RLS enforced.
 - GitHub Pages planned for static production hosting. No deployment workflow yet.
 - Never commit real trading records, original account exports, private research or credentials. Only synthetic fixtures belong here. No project license has been selected; dependencies retain their respective licenses.

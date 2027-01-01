@@ -28,6 +28,7 @@ jobs:
       - run: npm run build
       - run: npm run test:domain
       - run: npm run test:transport
+      - run: node --test tests/recovery-bundle.test.mjs
       - run: npm run test:database
       - run: npm run test:database:pg19
       - run: npm run test:browser
@@ -44,45 +45,50 @@ jobs:
       - uses: supabase/setup-cli@v3
         with:
           version: '2.84.2'
-      - name: Start validated Stage 07.2 baseline
-        working-directory: db
+      - name: Allocate private temporary drill directory
         shell: bash
         run: |
-          # Start exactly the previously verified eight-migration baseline.
-          # Restore the ninth migration before applying it explicitly below.
-          migration=supabase/migrations/20261231000900_review_commit.sql
-          temp=$(mktemp)
-          mv "$migration" "$temp"
-          trap 'mv "$temp" "$migration"' EXIT
-          if ! supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,supavisor > /tmp/studio-supabase-start.log 2>&1; then
-            python3 ../tests/ci-diagnostics.py /tmp/studio-supabase-start.log
-            exit 1
-          fi
-      - name: Apply Stage 07.3 migration to real local database
-        working-directory: db
-        shell: bash
-        run: |
-          if ! supabase migration up --local > /tmp/studio-supabase-upgrade.log 2>&1; then
-            python3 ../tests/ci-diagnostics.py /tmp/studio-supabase-upgrade.log
-            for container in $(docker ps -a --filter name=supabase_db_trading-studio-stage07 --format '{{.ID}}'); do
-              docker logs --tail 100 "$container" > /tmp/studio-postgres-failure.log 2>&1 || true
-              python3 ../tests/ci-diagnostics.py /tmp/studio-postgres-failure.log
-            done
-            exit 1
-          fi
-          echo "Stage 07.3 migration applied successfully"
-      - name: Test real database, identity, API and private storage
+          umask 077
+          drill=$(mktemp -d "$RUNNER_TEMP/studio-recovery.XXXXXXXX")
+          echo "STUDIO_RECOVERY_DIR=$drill" >> "$GITHUB_ENV"
+          echo "STUDIO_DISPOSABLE_RECOVERY=1" >> "$GITHUB_ENV"
+      - name: Start disposable source database and apply nine migrations
+        run: bash tests/start-disposable-supabase.sh
+      - name: Test real database, API, concurrent writes, network faults and backup
         shell: bash
         run: |
           set -euo pipefail
-          (cd db && supabase status -o env) > /tmp/studio-supabase.env
-          chmod 600 /tmp/studio-supabase.env
+          umask 077
+          (cd db && supabase status -o env) > "$STUDIO_RECOVERY_DIR/source.env"
           set -a
-          source /tmp/studio-supabase.env
+          source "$STUDIO_RECOVERY_DIR/source.env"
           set +a
-          rm -f /tmp/studio-supabase.env
+          rm -f "$STUDIO_RECOVERY_DIR/source.env"
           node tests/supabase.integration.mjs
-      - name: Stop disposable local stack
+      - name: Dispose source and initialize a fresh restore target
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd db && supabase stop --no-backup >/dev/null 2>&1)
+          bash tests/start-disposable-supabase.sh
+      - name: Restore and verify all persisted data and file bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          (cd db && supabase status -o env) > "$STUDIO_RECOVERY_DIR/target.env"
+          set -a
+          source "$STUDIO_RECOVERY_DIR/target.env"
+          set +a
+          rm -f "$STUDIO_RECOVERY_DIR/target.env"
+          node tests/recovery-drill.mjs restore
+      - name: Stop disposable local stack and remove private backup
         if: always()
-        working-directory: db
-        run: supabase stop --no-backup >/dev/null 2>&1
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd db && supabase stop --no-backup >/dev/null 2>&1) || true
+          if [[ ${STUDIO_RECOVERY_DIR:-} == "$RUNNER_TEMP"/studio-recovery.* ]]; then
+            rm -rf -- "$STUDIO_RECOVERY_DIR"
+          fi
+          rm -f -- "$RUNNER_TEMP/studio-supabase-start.log" "$RUNNER_TEMP/studio-supabase-upgrade.log"

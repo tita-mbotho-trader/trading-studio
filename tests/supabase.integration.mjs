@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { randomUUID, randomBytes } from 'node:crypto';
+import { randomUUID, randomBytes, createHash } from 'node:crypto';
+import { concurrencyCases } from './concurrency.integration.mjs';
+import { captureRecovery } from './recovery-drill.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { reviewCases, checkpointCases, independentSetup } from './review-commit.cases.mjs';
 
@@ -76,15 +78,17 @@ console.log('PASS authenticated PostgREST read contract, tenant isolation, anony
 
 // Register staged metadata through trusted local SQL; source import/finalize RPCs do not yet exist.
 const batch = randomUUID(), artifact = randomUUID(), path = a.id + '/' + batch + '/' + artifact;
+const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
+const payloadBytes=Buffer.from('{}');
 sql(`begin;
 insert into studio.import_batch(workspace_id,id,intent_token,adapter,adapter_version,contract_version,manifest_digest,target_run_id,expected_counts)
 values('${a.id}','${batch}',gen_random_uuid(),'fixture','v1','v1',repeat('c',64),'${run}','{}');
 insert into studio.source_artifact(workspace_id,id,staging_batch_id,filename,kind,mime_type,size_bytes,digest,verification,object_path,format_version,state)
-values('${a.id}','${artifact}','${batch}','fiction.json','chart','application/json',2,repeat('d',64),'client_digest','${path}','v1','staged');
+values('${a.id}','${artifact}','${batch}','fiction.json','chart','application/json',2,'${digest(payloadBytes)}','client_digest','${path}','v1','staged');
 commit;`);
 const bucket = 'backtest-studio-private';
 const storageA = a.client.storage.from(bucket), storageB = b.client.storage.from(bucket);
-const payload = new Blob(['{}'], { type: 'application/json' });
+const payload = new Blob([payloadBytes], { type: 'application/json' });
 await deny(storageB.upload(path, payload));
 await deny(storageA.upload(path + '-unregistered', payload));
 await deny(anon.storage.from(bucket).upload(path, payload));
@@ -122,3 +126,14 @@ await deny(a.client.from('drawing_version').update({label:'invalid'}).eq('run_id
 await deny(a.client.from('run_checkpoint').delete().eq('run_id',run));
 assert.equal((await get(b.client.from('run_checkpoint').select('run_id'))).length,0);
 console.log('PASS review writes are only available through guarded RPCs; direct mutation denied');
+
+// The rollback-only SQL smoke fixture uses placeholder bytes/digest. For the recovery
+// drill, furnish that registered artifact with real synthetic binary data and the
+// matching checksum through privileged fixture setup (not a client source mutation).
+const fixturePath=a.id+'/50000000-0000-0000-0000-000000000001/50000000-0000-0000-0000-000000000002';
+const fixtureBytes=Buffer.from([0,1,2,253,254,255,10,13]);
+sql(`update studio.source_artifact set mime_type='application/octet-stream',size_bytes=${fixtureBytes.length},digest='${digest(fixtureBytes)}' where workspace_id='${a.id}' and id='50000000-0000-0000-0000-000000000002';`);
+await get(admin.storage.from(bucket).upload(fixturePath,new Blob([fixtureBytes],{type:'application/octet-stream'}),{contentType:'application/octet-stream',upsert:false}));
+assert.deepEqual(Buffer.from(await (await get(storageA.download(fixturePath))).arrayBuffer()),fixtureBytes);
+const retry=await concurrencyCases({url:API_URL,key:ANON_KEY,options,owner:a,get,read});
+if(process.env.STUDIO_DISPOSABLE_RECOVERY==='1') await captureRecovery({a,b,retry});

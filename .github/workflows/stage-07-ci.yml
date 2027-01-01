@@ -33,6 +33,8 @@ jobs:
       - run: npm run test:database
       - run: npm run test:database:pg19
       - run: npm run test:browser
+      - run: node --experimental-strip-types --test tests/metrics.test.mjs
+      - run: node tests/application.browser.mjs
   supabase-integration:
     runs-on: ubuntu-latest
     timeout-minutes: 30

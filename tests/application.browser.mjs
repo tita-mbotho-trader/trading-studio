@@ -1,0 +1,35 @@
+// UI smoke against synthetic REST responses. Real Supabase contract is exercised separately.
+import {chromium} from '@playwright/test';
+import binary from '@sparticuz/chromium';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {resolve,extname} from 'node:path';
+import assert from 'node:assert/strict';
+const base='/trading-studio/',dist=resolve('dist'),json=(res,p)=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(p))};
+const user={id:'00000000-0000-0000-0000-000000000001',email:'fixture@example.test',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
+const token=role=>['eyJhbGciOiJub25lIn0',Buffer.from(JSON.stringify({role,sub:user.id,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url'),'synthetic'].join('.');
+const run={run_id:'00000000-0000-0000-0000-000000000002',project_id:'p',instrument_spec_id:'spec',test_start:'2026-06-01T00:00:00Z',test_end:'2026-06-08T00:00:00Z',rr_risk:'1',rr_reward:'1',experiment_kind:'original',account_currency:'USD',initial_balance:'5000',state:'ready',head_seq:'4',source_adapter:'jforex-v1'};
+const trade={id:'t1',source_trade_key:'T01',side:'buy',state:'closed',opened_at:'2026-06-01T02:00:00Z',closed_at:'2026-06-01T03:00:00Z',entry_price:'1.10000',exit_price:'1.10200',reported_pnl:'25.00',pnl_currency:'USD'};
+const views={backtest_run:[run],project:[{id:'p',name:'Synthetic project',status:'active'}],instrument_spec_version:[{id:'spec',instrument_id:'eur',price_digits:5}],instrument:[{id:'eur',symbol:'EUR/USD'}],actual_trade:[trade],cleaned_actual_trade:[trade],review_week:[{id:'week',week_index:1,week_start:run.test_start,week_end:run.test_end}],current_review_week:[{root_id:'week',state:'reviewed'}],run_lesson:[{id:'lesson',category:'technical',week_id:'week'}],current_run_lesson:[{root_id:'lesson',state:'active',title:'Synthetic lesson',classification:'finding',observation:'Evidence retained'}]};
+const server=createServer(async(req,res)=>{try{
+ const url=new URL(req.url,'http://localhost'),path=url.pathname;
+ if(path===base+'api/config')return json(res,{url:origin,publishableKey:token('anon')});
+ if(path==='/auth/v1/token')return json(res,{access_token:token('authenticated'),token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,refresh_token:'synthetic-refresh',user});
+ if(path.startsWith('/rest/v1/')){const rows=views[path.split('/').at(-1)]??[];return json(res,req.headers.accept?.includes('vnd.pgrst.object')?rows[0]:rows)}
+ if(!path.startsWith(base))throw Error('path');const file=resolve(dist,path.slice(base.length)||'index.html');if(!file.startsWith(dist+'/'))throw Error('path');res.setHeader('Content-Type',({'.html':'text/html','.js':'application/javascript','.css':'text/css'})[extname(file)]??'application/octet-stream');res.end(await readFile(file))
+ }catch{res.writeHead(404);res.end()}});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
+let browser;
+try{browser=await chromium.launch({executablePath:await binary.executablePath(),args:binary.args,headless:true});const p=await browser.newPage({viewport:{width:1440,height:900}});
+ const errors=[];p.on('pageerror',e=>errors.push(e.message));
+ await p.goto(origin+base+'#/connected/overview');await p.getByLabel('Email',{exact:true}).fill(user.email);await p.getByLabel('Password',{exact:true}).fill('fixture');await p.getByRole('button',{name:'Sign in',exact:true}).click();
+ await p.getByText('Synthetic lesson',{exact:true}).waitFor({timeout:15000});
+ const nav=label=>p.getByRole('button',{name:label,exact:true}).click();
+ await nav('Trade history');await p.getByText('T01',{exact:true}).waitFor();
+ await nav('Analytics');await p.getByText('25.00 USD',{exact:true}).first().waitFor();
+ await nav('Lessons learnt');await p.getByText('Synthetic lesson',{exact:true}).waitFor();
+ await nav('News & research');await p.getByText('Recorded news events',{exact:true}).waitFor();
+ await nav('Settings & export');await p.getByRole('button',{name:'Export review snapshot'}).waitFor();
+ await p.setViewportSize({width:390,height:844});await p.waitForTimeout(200);assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+ assert.equal(errors.length,0,errors.join('\n'));console.log('PASS authenticated application navigation, owner-read views, analytics, trade history, lessons, research, export surface and mobile layout (synthetic HTTP)');
+}catch(e){console.error(String(e));process.exitCode=1}finally{await browser?.close();server.close()}

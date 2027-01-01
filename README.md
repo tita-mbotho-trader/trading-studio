@@ -2,7 +2,7 @@
 
 Trading research and review workspace. Backtesting review is the first module; journaling is planned separately.
 
-**Stage 07 engineering prototype only.** All application and database fixtures are synthetic. No production database, account, broker, or deployment is connected. Do not run the design migrations on a linked or production database.
+**Stage 08 application development — local integration environment only.** All application and database fixtures are synthetic. No production database, account, broker, or deployment is connected. Do not run the design migrations on a linked or production database.
 
 ## Run locally
 
@@ -15,18 +15,20 @@ npm run build
 npm run preview
 ```
 
-Open the local Vite URL. The app uses hash routing and relative assets, so the build can run at a non-root path. The default Vite demo uses synthetic data and volatile drafts. The separate Stage 07.6 connected workspace uses the gated local server, authenticated immutable import, review-commit and resume-checkpoint APIs. See the connected workspace notes before running it.
+Open the local Vite URL. The app uses hash routing and relative assets, so the build can run at a non-root path. The default route opens the authenticated application. The isolated engineering demo is available at `#/review` and uses synthetic data and volatile drafts. The connected workspace uses the gated local server, authenticated immutable import, review-commit and resume-checkpoint APIs. See the connected workspace notes before running it.
 
 ## Validation
 
 ```sh
 npm run test:domain
 npm run test:transport
+node --experimental-strip-types --test tests/metrics.test.mjs
 node --test tests/recovery-bundle.test.mjs
 npm run test:database
 npm run test:database:pg19
 npm run build
 npm run test:browser
+node tests/application.browser.mjs
 ```
 
 The browser test uses a Linux Chromium binary. PostgreSQL 17 and 19 PGlite checks use minimal SQL-only Auth and Storage stubs. The separate CI Supabase job is designed to run a real, disposable local stack and exercise Auth, PostgREST and private Storage. See [Stage 07 engineering notes](docs/engineering/stage-07.md), [Stage 07.3 durable review API](docs/engineering/stage-07-3.md), and [Stage 07.4 concurrency and recovery drill](docs/engineering/stage-07-4.md), and [Stage 07.5 import contract](docs/engineering/stage-07-5.md).
@@ -39,3 +41,5 @@ The browser test uses a Linux Chromium binary. PostgreSQL 17 and 19 PGlite check
 - Never commit real trading records, original account exports, private research or credentials. Only synthetic fixtures belong here. No project license has been selected; dependencies retain their respective licenses.
 
 [Stage 07.6 connected review workspace](docs/engineering/stage-07-6.md) — local disposable gateway and authenticated browser workflow.
+
+[Stage 08 application implementation](docs/engineering/stage-08.md) — connected workspace and reporting surfaces.

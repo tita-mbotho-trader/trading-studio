@@ -16,7 +16,7 @@ export const list=async(c:Client,view:string,run?:string):Promise<Row[]>=>{
  // Explicit pagination; never silently take the PostgREST default 1,000.
  const out:Row[]=[];for(let i=0;i<50;i++){let q=c.from(view).select('*');if(run)q=q.eq(view==='import_batch_status'?'target_run_id':'run_id',run);
  // Only callers below supply view names. Stable unique tie-breaking keys.
- const k:Record<string,string[]>={backtest_run:['run_id'],project:['id'],strategy_version:['id'],instrument_spec_version:['id'],instrument:['id'],session_calendar_version:['id'],import_batch_status:['id'],run_dataset:['dataset_id','role'],review_week:['id'],actual_trade:['id'],source_drawing:['id'],source_drawing_anchor:['drawing_id','ordinal'],source_position_plan:['drawing_id'],drawing:['id'],current_drawing:['root_id'],drawing_anchor:['drawing_id','drawing_seq','ordinal'],mentor_position:['id'],current_mentor_position:['root_id'],trade_review:['id'],current_trade_review:['root_id'],missed_opportunity:['id'],current_missed_opportunity:['root_id'],run_lesson:['id'],current_run_lesson:['root_id'],current_review_week:['root_id'],run_checkpoint:['run_id']};
+ const k:Record<string,string[]>={backtest_run:['run_id'],project:['id'],strategy_version:['id'],instrument_spec_version:['id'],instrument:['id'],session_calendar_version:['id'],import_batch_status:['id'],run_dataset:['dataset_id','role'],review_week:['id'],actual_trade:['id'],cleaned_actual_trade:['id'],review_decision:['id'],current_review_decision:['root_id'],current_news_event:['root_id'],news_exposure:['id'],current_news_exposure:['root_id'],research_scenario:['id'],source_drawing:['id'],source_drawing_anchor:['drawing_id','ordinal'],source_position_plan:['drawing_id'],drawing:['id'],current_drawing:['root_id'],drawing_anchor:['drawing_id','drawing_seq','ordinal'],mentor_position:['id'],current_mentor_position:['root_id'],trade_review:['id'],current_trade_review:['root_id'],missed_opportunity:['id'],current_missed_opportunity:['root_id'],run_lesson:['id'],current_run_lesson:['root_id'],current_review_week:['root_id'],run_checkpoint:['run_id']};
  if(!k[view])throw Error('Unsupported read');for(const col of k[view])q=q.order(col);
  const rows=unwrap(await q.range(i*500,i*500+499));out.push(...rows);if(rows.length<500)return out;
  }throw Error('Read exceeds prototype row limit; narrow the selection.')
@@ -56,7 +56,7 @@ export function displayDrawings(run:string,week:Row,rows:Record<string,Row[]>):D
  for(const root of rows.drawing.filter(d=>d.week_id===week.id)){
   const v=rows.current_drawing.find(d=>d.root_id===root.id);if(!v||v.state==='retired'||v.is_hidden)continue;
   const anchors=rows.drawing_anchor.filter(a=>a.drawing_id===root.id&&a.drawing_seq===v.seq).sort((a,b)=>a.ordinal-b.ordinal).map(a=>({time:a.anchor_time?seconds(a.anchor_time):at,price:Number(a.price)}));
-  if(v.kind==='horizontal'&&anchors.length===1)add(root.id,'draft','level',anchors,{label:v.label??'Level'});
+  if(v.kind==='horizontal'&&anchors.length===1){const label=v.label??'Level',layer=root.layer==='owner_analysis'&&label.startsWith('Primary C-zone: ')?'primary':root.layer==='owner_analysis'&&label.startsWith('Secondary C-zone: ')?'secondary':'draft';add(root.id,layer,'level',anchors,{label});}
   if(v.kind==='trendline'&&anchors.length===2)add(root.id,'draft','line',anchors,{label:v.label??'Trendline'});
  }
  const parentIds=new Set([...rows.trade_review,...rows.missed_opportunity].filter(x=>x.week_id===week.id).map(x=>x.id))

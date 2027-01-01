@@ -2,6 +2,7 @@ const { PGlite } = await import(process.env.PGLITE_ENGINE === 'pg19' ? '@electri
 import { readFile, readdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {sqlImportCases} from './import-cases.mjs';
+import {connectedSQLCases} from './connected-cases.mjs';
 import { reviewCases, checkpointCases, independentSetup } from './review-commit.cases.mjs';
 const db = new PGlite();
 const path = new URL('../db/supabase/', import.meta.url);
@@ -34,13 +35,13 @@ try {
   catch(e){ console.error('FAILED MIGRATION',f,e.message,e.code,e.detail??'',e.position??''); throw e; }
   console.log('PASS migration', f); pass++;
  }
- assert.equal(pass,10);
+ assert.equal(pass,11);
  const counts=(await db.query(`select
  (select count(*)::int from pg_tables where schemaname='studio') tables,
  (select count(*)::int from pg_tables where schemaname='studio' and rowsecurity) rls_tables,
  (select count(*)::int from pg_views where schemaname='api') views,
  (select count(*)::int from pg_constraint where contype='f' and connamespace='studio'::regnamespace and confrelid in (select oid from pg_class where relnamespace='studio'::regnamespace)) fks`)).rows[0];
- assert.equal(counts.tables,99); assert.equal(counts.rls_tables,99); assert.equal(counts.views,93); assert.equal(counts.fks,322);
+ assert.equal(counts.tables,99); assert.equal(counts.rls_tables,99); assert.equal(counts.views,94); assert.equal(counts.fks,322);
  console.log('PASS catalog counts',counts);
  const s=await readFile(new URL('tests/smoke_design.sql',path),'utf8');
  try { await db.exec(s.replace(/^\\set.*$/gm,'')); }
@@ -76,5 +77,6 @@ try {
  assert.equal((await db.query("select pg_has_role('authenticated','studio_review_writer','MEMBER') as member")).rows[0].member,false);
  console.log('PASS browser roles cannot update versions or assume writer role');
  await sqlImportCases(db,w,other);
+ await connectedSQLCases(db,as,w);
  console.log('LIMIT: synthetic SQL auth and storage stubs, not actual Supabase JWT verification, HTTP Storage or PostgREST; no live credentials; real Auth/Storage import, concurrency and restore require integration CI.');
 } catch(e) { process.exitCode=1; console.error(String(e)); } finally { await db.close(); }

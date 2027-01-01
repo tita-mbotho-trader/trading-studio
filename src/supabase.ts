@@ -3,7 +3,8 @@ import {createClient} from '@supabase/supabase-js'
 // Local technical prototype has no default credentials and makes no request on startup.
 export function createReadClient(url:string,publishableKey:string,fetch?:typeof globalThis.fetch){
  if(!url.startsWith('https://')&&!url.startsWith('http://127.0.0.1:')&&!url.startsWith('http://localhost:'))throw Error('HTTPS or loopback endpoint required')
- if(!publishableKey||publishableKey.startsWith('sb_secret_'))throw Error('Publishable client key required')
+ let keyRole:string|null=null;try{keyRole=JSON.parse(atob(publishableKey.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).role}catch{}
+ if(!publishableKey||(!publishableKey.startsWith('sb_publishable_')&&keyRole!=='anon'))throw Error('Publishable client key required')
  return createClient(url,publishableKey,{db:{schema:'api'},auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:fetch?{fetch}:undefined})
 }
 export async function readCompletedBars(client:ReturnType<typeof createReadClient>,args:{runId:string;datasetId:string;from:string;to:string;cutoff:string}){

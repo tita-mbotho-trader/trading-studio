@@ -1,6 +1,6 @@
 export type Bar={start:number;end:number;knownAt:number|null;open:number;high:number;low:number;close:number;quality:'complete'|'partial'}
 export type Anchor={time:number;price:number}
-export type Drawing={id:string;run:string;week:number;layer:'primary'|'secondary'|'trend'|'mentor'|'native'|'draft';kind:'level'|'line'|'position';anchors:Anchor[];sl?:number;tp?:number;availableAt:number|null;retrospective:boolean}
+export type Drawing={id:string;label?:string;run:string;week:number;layer:'primary'|'secondary'|'trend'|'mentor'|'native'|'draft';kind:'level'|'line'|'position';anchors:Anchor[];sl?:number;tp?:number;availableAt:number|null;retrospective:boolean}
 export type Trade={id:string;run:string;week:number;side:'BUY'|'SELL';entry:Anchor;exit:Anchor;pnl:string}
 export const H=3600, DAY=24*H, W=7*DAY
 export const START=Date.UTC(2026,0,5)/1000, RUN='synthetic-run-1', RUN2='synthetic-run-2'

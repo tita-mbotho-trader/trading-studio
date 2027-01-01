@@ -9,6 +9,7 @@ import 'antd/dist/reset.css'
 import './style.css'
 import {readReview,h4Bars,runList,RUN,RUN2,weeks,weekStart,validateDraftPackage,type Drawing,type Mode,type Anchor,type DraftPackage,type Query} from './domain'
 import {Chart} from './Chart'
+import Connected from './Connected'
 const {Sider,Content,Header}=Layout,{Title,Text}=Typography
 const readonly=async()=>{throw Error('Read-only synthetic data provider. Production write RPC not implemented.')}
 const provider={getList:async()=>({data:runList,total:runList.length}),getOne:async({id}:{id:string})=>{const run=runList.find(x=>x.id===id);if(!run)throw Error('not found');return{data:run}},getApiUrl:()=> 'fixture://local',create:readonly,update:readonly,deleteOne:readonly} as DataProvider
@@ -38,7 +39,7 @@ function Workspace(){
  const title=<div className="brand"><span className="mark">T</span><div><b>Trading Studio</b><small>Engineering preview</small></div></div>
  const navigation=<Menu theme="dark" mode="inline" selectedKeys={[loc.pathname]} items={items} onClick={({key})=>{nav(key);setMenu(false)}}/>
  return <Layout className="shell">{ctx}<Sider className="sidebar" width={224}>{title}{navigation}<div className="sidefoot">Synthetic fixtures only<br/>No broker or account connected</div></Sider>
- <Layout className="main"><Header className="header"><Space><Button className="mobile-menu" onClick={()=>setMenu(true)} aria-label="Open navigation">Menu</Button><Text strong>Technical prototype</Text></Space><Tag color="geekblue">STAGE 07</Tag></Header>
+ <Layout className="main"><Header className="header"><Space><Button className="mobile-menu" onClick={()=>setMenu(true)} aria-label="Open navigation">Menu</Button><Text strong>Technical prototype</Text></Space><Space><a href="#/connected">Connected workspace</a><Tag color="geekblue">STAGE 07</Tag></Space></Header>
  <Drawer title="Trading Studio" placement="left" open={menu} onClose={()=>setMenu(false)} styles={{body:{padding:0,background:'#152537'}}} width={250}>{navigation}</Drawer>
  <Content className="content"><Routes><Route path="/runs" element={<Runs/>}/><Route path="/evidence" element={<><Title level={2}>Technical evidence</Title><Card><Space direction="vertical"><Text>React + Refine + Ant Design static Vite build</Text><Text>Lightweight Charts series primitives</Text><Text>Cutoff-scoped synthetic repository</Text><Text>Database harness runs separately, with PostgreSQL and mock Supabase auth/Storage schemas.</Text><Alert type="warning" message="Not a production backtesting application. No Supabase session or API connected."/></Space></Card></>}/>
  <Route path="/review" element={<>
@@ -59,4 +60,5 @@ function Workspace(){
  </Card></div></>}/><Route path="*" element={<Navigate to="/review" replace/>}/></Routes></Content></Layout>
  <Modal open={openPos} title="Draft position (synthetic)" onCancel={()=>setOpenPos(false)} onOk={()=>form.submit()} destroyOnHidden><Form form={form} layout="vertical" onFinish={v=>{const t=weekStart(week)+v.hour*3600;add({kind:'position',anchors:[{time:t,price:v.entry},{time:t+v.duration*3600,price:v.entry}],sl:v.sl,tp:v.tp});setOpenPos(false)}}>{[['hour','Hour after week start'],['duration','Display duration (hours)'],['entry','Entry price'],['sl','Stop-loss price'],['tp','Target price']].map(([name,label])=><Form.Item key={name} name={name} label={label} rules={[{required:true}]}><InputNumber style={{width:'100%'}} step={name==='hour'||name==='duration'?1:.0001}/></Form.Item>)}</Form></Modal></Layout>
 }
-createRoot(document.getElementById('root')!).render(<ConfigProvider theme={{token:{colorPrimary:'#087f76',borderRadius:7,fontFamily:'system-ui, -apple-system, BlinkMacSystemFont, sans-serif',colorBgLayout:'#f2f5f8',colorText:'#233447'}}}><HashRouter><Refine dataProvider={provider} routerProvider={routerProvider} resources={[{name:'runs',list:'/runs'}]} options={{disableTelemetry:true,syncWithLocation:false,warnWhenUnsavedChanges:false}}><Workspace/></Refine></HashRouter></ConfigProvider>)
+function RootWorkspace(){const l=useLocation();return l.pathname==='/connected'?<Connected/>:<Workspace/>}
+createRoot(document.getElementById('root')!).render(<ConfigProvider theme={{token:{colorPrimary:'#087f76',borderRadius:7,fontFamily:'system-ui, -apple-system, BlinkMacSystemFont, sans-serif',colorBgLayout:'#f2f5f8',colorText:'#233447'}}}><HashRouter><Refine dataProvider={provider} routerProvider={routerProvider} resources={[{name:'runs',list:'/runs'}]} options={{disableTelemetry:true,syncWithLocation:false,warnWhenUnsavedChanges:false}}><RootWorkspace/></Refine></HashRouter></ConfigProvider>)

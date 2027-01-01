@@ -37,3 +37,5 @@ The browser test uses a Linux Chromium binary. PostgreSQL 17 and 19 PGlite check
 - Supabase PostgreSQL, Auth and private Storage (disposable integration under CI; hosted setup pending). Separate `studio` tables and `api` read contract; RLS enforced.
 - GitHub Pages planned for static production hosting. No deployment workflow yet.
 - Never commit real trading records, original account exports, private research or credentials. Only synthetic fixtures belong here. No project license has been selected; dependencies retain their respective licenses.
+
+[Stage 07.6 connected review workspace](docs/engineering/stage-07-6.md) — local disposable gateway and authenticated browser workflow.

@@ -43,6 +43,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - run: npm run build
       - uses: supabase/setup-cli@v3
         with:
           version: '2.84.2'
@@ -53,7 +54,7 @@ jobs:
           drill=$(mktemp -d "$RUNNER_TEMP/studio-recovery.XXXXXXXX")
           echo "STUDIO_RECOVERY_DIR=$drill" >> "$GITHUB_ENV"
           echo "STUDIO_DISPOSABLE_RECOVERY=1" >> "$GITHUB_ENV"
-      - name: Start disposable source database and apply ten migrations
+      - name: Start disposable source database and apply eleven migrations
         run: bash tests/start-disposable-supabase.sh
       - name: Test real database, API, concurrent writes, network faults and backup
         shell: bash
@@ -84,6 +85,7 @@ jobs:
           rm -f "$STUDIO_RECOVERY_DIR/target.env"
           node tests/recovery-drill.mjs restore
           node tests/import.integration.mjs
+          node tests/connected.integration.mjs
       - name: Stop disposable local stack and remove private backup
         if: always()
         shell: bash

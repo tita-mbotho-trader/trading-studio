@@ -131,7 +131,7 @@ try{
  await q.getByText(/mentor · /).first().waitFor();await q.getByText(/draft · /).first().waitFor();
  await q.setViewportSize({width:390,height:844});await q.waitForTimeout(250);assert.equal(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
  stage='foreign owner';
- const foreign=await browser.newPage();await signIn(foreign,users.b);await connected(foreign).fill(id.slice(0,8));await foreign.getByText('No data',{exact:true}).waitFor();
+ const foreign=await browser.newPage();await signIn(foreign,users.b);await connected(foreign).fill(id.slice(0,8));await foreign.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-empty').waitFor();
  assert.equal(await foreign.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').getByText(id.slice(0,8),{exact:false}).count(),0);
  assert.equal(errors.length,0,errors.join('\n'));
  console.log('PASS connected browser: authenticated run create, immutable file import/confirmation, weekly summary, assessment, mentor, drawing, lesson, lost-response retry, cutoff, fresh-session checkpoint resume, mobile and foreign owner isolation');

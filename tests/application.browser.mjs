@@ -25,6 +25,10 @@ try{browser=await chromium.launch({executablePath:await binary.executablePath(),
  const errors=[];p.on('pageerror',e=>errors.push(e.message));
  await p.goto(origin+base+'#/connected/overview');await p.getByLabel('Email',{exact:true}).fill(user.email);await p.getByLabel('Password',{exact:true}).fill('fixture');await p.getByRole('button',{name:'Sign in',exact:true}).click();
  await p.getByText('Synthetic lesson',{exact:true}).waitFor({timeout:15000});
+ // Approved Stage 06 desktop shell: full-height navy rail, white top bar and readable SVG icons.
+ const layout=await p.evaluate(()=>{const nav=document.querySelector('.app-nav'),top=document.querySelector('.app-topbar');return {navColor:getComputedStyle(nav).backgroundColor,navTop:nav.getBoundingClientRect().top,topColor:getComputedStyle(top).backgroundColor,topLeft:top.getBoundingClientRect().left,navRight:nav.getBoundingClientRect().right,icons:nav.querySelectorAll('button svg').length}});
+ assert.equal(layout.navColor,'rgb(16, 29, 45)');assert.equal(layout.topColor,'rgb(255, 255, 255)');assert.equal(layout.navTop,0);assert.equal(layout.topLeft,layout.navRight);assert.equal(layout.icons,8);
+ if(process.env.STUDIO_UI_QA_SCREENSHOT)await p.screenshot({path:process.env.STUDIO_UI_QA_SCREENSHOT,fullPage:true});
  const picker=p.getByRole('combobox',{name:'Connected backtest',exact:true});
  await picker.fill(run.run_id.slice(0,8));
  await p.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content').filter({hasText:run.run_id.slice(0,8)}).first().click();
@@ -36,5 +40,10 @@ try{browser=await chromium.launch({executablePath:await binary.executablePath(),
  await nav('News & research');await p.getByText('Recorded news events',{exact:true}).waitFor();await p.getByRole('button',{name:'Add news event',exact:true}).click();await p.getByLabel('Event title').fill('Synthetic event');await p.getByRole('button',{name:'Cancel',exact:true}).click();
  await nav('Settings & export');await p.getByRole('button',{name:'Export review snapshot'}).waitFor();
  await p.setViewportSize({width:390,height:844});await p.waitForTimeout(200);assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+ await p.getByRole('button',{name:'Menu',exact:true}).click();
+ await p.getByRole('button',{name:'Overview',exact:true}).click();
+ await p.getByText('Synthetic lesson',{exact:true}).waitFor();
+ assert.equal(await p.getByRole('button',{name:'Menu',exact:true}).getAttribute('aria-expanded'),'false');
+ assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
  assert.equal(errors.length,0,errors.join('\n'));console.log('PASS authenticated application navigation, owner-read views, analytics, trade history, lessons, research, export surface and mobile layout (synthetic HTTP)');
 }catch(e){console.error(String(e));process.exitCode=1}finally{await browser?.close();server.close()}

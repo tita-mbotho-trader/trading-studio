@@ -5,10 +5,10 @@ import {list,unwrap,applicationChange,newsChange,gateway,type Client,type Row} f
 import {tradeMetrics} from './metrics'
 const {Title,Text}=Typography
 export type Section='overview'|'backtests'|'review'|'trades'|'lessons'|'analytics'|'research'|'settings'
-export const sections:{key:Section;label:string;icon:string}[]=[
- {key:'overview',label:'Overview',icon:'▦'},{key:'backtests',label:'Backtests',icon:'▤'},{key:'review',label:'Review desk',icon:'⌁'},
- {key:'trades',label:'Trade history',icon:'↔'},{key:'lessons',label:'Lessons learnt',icon:'▧'},{key:'analytics',label:'Analytics',icon:'▥'},
- {key:'research',label:'News & research',icon:'◉'},{key:'settings',label:'Settings & export',icon:'⚙'}]
+export const sections:{key:Section;label:string}[]=[
+ {key:'overview',label:'Overview'},{key:'backtests',label:'Backtests'},{key:'review',label:'Review desk'},
+ {key:'trades',label:'Trade history'},{key:'lessons',label:'Lessons learnt'},{key:'analytics',label:'Analytics'},
+ {key:'research',label:'News & research'},{key:'settings',label:'Settings & export'}]
 const date=(s:string|null|undefined)=>s?s.slice(0,16).replace('T',' '):'—'
 const title=(s:string)=>s.replaceAll('_',' ')
 const money=(s:string|null|undefined,c:string|null|undefined)=>s==null?'—':s+' '+(c??'')

@@ -17,7 +17,7 @@ const originDenied=await fetch(origin+'api/config',{headers:{Origin:'https://mal
 const browser=await chromium.launch({executablePath:await binary.executablePath(),args:binary.args,headless:true});
 let stage='login';
 const errors=[];
-const connected=(p)=>p.getByLabel('Connected backtest',{exact:true});
+const connected=(p)=>p.getByRole('combobox',{name:'Connected backtest',exact:true});
 async function signIn(p,who){
  p.on('pageerror',e=>errors.push(e.message));
  await p.goto(origin+'#/connected');await p.getByRole('button',{name:'Sign in',exact:true}).waitFor();

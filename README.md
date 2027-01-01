@@ -2,7 +2,7 @@
 
 Trading research and review workspace. Backtesting review is the first module; journaling is planned separately.
 
-**Stage 08 application development — local integration environment only.** All application and database fixtures are synthetic. No production database, account, broker, or deployment is connected. Do not run the design migrations on a linked or production database.
+**Stage 09 release-candidate validation — local and disposable integration environments only.** All repository fixtures are synthetic. No production database, account, broker, or deployment is connected. Do not run the design migrations on a linked or production database.
 
 ## Run locally
 
@@ -23,7 +23,7 @@ Open the local Vite URL. The app uses hash routing and relative assets, so the b
 npm run test:domain
 npm run test:transport
 node --experimental-strip-types --test tests/metrics.test.mjs
-node --test tests/recovery-bundle.test.mjs
+node --test tests/recovery-bundle.test.mjs tests/import-parser.test.mjs tests/gateway.test.mjs
 npm run test:database
 npm run test:database:pg19
 npm run build
@@ -43,3 +43,5 @@ The browser test uses a Linux Chromium binary. PostgreSQL 17 and 19 PGlite check
 [Stage 07.6 connected review workspace](docs/engineering/stage-07-6.md) — local disposable gateway and authenticated browser workflow.
 
 [Stage 08 application implementation](docs/engineering/stage-08.md) — connected workspace and reporting surfaces.
+
+[Stage 09 validation and release gates](docs/engineering/stage-09.md).

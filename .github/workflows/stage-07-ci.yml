@@ -30,6 +30,7 @@ jobs:
       - run: npm run test:transport
       - run: node --test tests/recovery-bundle.test.mjs
       - run: node --test tests/import-parser.test.mjs
+      - run: node --test tests/gateway.test.mjs
       - run: npm run test:database
       - run: npm run test:database:pg19
       - run: npm run test:browser

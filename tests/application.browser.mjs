@@ -25,6 +25,9 @@ try{browser=await chromium.launch({executablePath:await binary.executablePath(),
  const errors=[];p.on('pageerror',e=>errors.push(e.message));
  await p.goto(origin+base+'#/connected/overview');await p.getByLabel('Email',{exact:true}).fill(user.email);await p.getByLabel('Password',{exact:true}).fill('fixture');await p.getByRole('button',{name:'Sign in',exact:true}).click();
  await p.getByText('Synthetic lesson',{exact:true}).waitFor({timeout:15000});
+ const picker=p.getByRole('combobox',{name:'Connected backtest',exact:true});
+ await picker.fill(run.run_id.slice(0,8));
+ await p.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content').filter({hasText:run.run_id.slice(0,8)}).first().click();
  const nav=label=>p.getByRole('button',{name:label,exact:true}).click();
  await nav('Trade history');await p.getByText('T01',{exact:true}).waitFor();
  await p.getByRole('button',{name:'Exclude',exact:true}).click();await p.getByLabel('Reason / observation').fill('Synthetic test exclusion');await p.getByRole('button',{name:'Save',exact:true}).click();await p.getByRole('button',{name:'Reinclude',exact:true}).waitFor();await p.getByRole('button',{name:'Reinclude',exact:true}).click();await p.getByLabel('Reason / observation').fill('Synthetic reinclusion');await p.getByRole('button',{name:'Save',exact:true}).click();await p.getByRole('button',{name:'Exclude',exact:true}).waitFor();

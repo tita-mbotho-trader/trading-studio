@@ -1,7 +1,7 @@
 """Stage 07.5 trusted, bounded offline parser. Never executes uploaded HTML."""
 import sys, json, base64, re
 from datetime import datetime, timezone, timedelta
-from decimal import Decimal, InvalidOperation, localcontext
+from decimal import Decimal, InvalidOperation, localcontext, ROUND_HALF_EVEN
 from html.parser import HTMLParser
 
 MAX_ROWS = 10_000
@@ -77,24 +77,29 @@ def rows(v,limit=MAX_ROWS):
 class Tables(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True);self.tables=[];self.table=None;self.row=None;self.cell=None;self.body=[];self.ignore=0
+    def finish_cell(self):
+        if self.cell is not None:
+            self.row.append("".join(self.cell).strip());self.cell=None
+    def finish_row(self):
+        self.finish_cell();self.row=None
     def handle_starttag(self,tag,attrs):
         if tag in ("script","style","template"):self.ignore+=1;return
         if self.ignore:return
         if tag=="table":
             require(self.table is None,"nested_report_table");self.table=[];self.tables.append(self.table)
         elif tag=="tr" and self.table is not None:
-            require(self.row is None,"unclosed_row");self.row=[];self.table.append(self.row)
+            self.finish_row();self.row=[];self.table.append(self.row)
         elif tag in ("td","th") and self.row is not None:
-            require(self.cell is None,"unclosed_cell");self.cell=[]
+            self.finish_cell();self.cell=[]
     def handle_endtag(self,tag):
         if tag in ("script","style","template"):self.ignore=max(0,self.ignore-1);return
         if self.ignore:return
         if tag in ("td","th") and self.cell is not None:
-            self.row.append("".join(self.cell).strip());self.cell=None
+            self.finish_cell()
         elif tag=="tr" and self.row is not None:
-            require(self.cell is None,"unclosed_cell");self.row=None
+            self.finish_row()
         elif tag=="table":
-            require(self.row is None,"unclosed_row");self.table=None
+            self.finish_row();self.table=None
     def handle_data(self,data):
         if self.ignore:return
         self.body.append(data)
@@ -122,7 +127,7 @@ def jforex_report(raw,offset):
     cur=currency(get(summary,"Account Currency"))
     start,end=report_time(get(details,"First tick time"),offset),report_time(get(details,"Last tick time"),offset)
     require(start<=end,"report_range")
-    fills={};closes={};others=[]
+    fills={};closes={};others=[];overnights={}
     for r in records(log,["Time","Event type","Event text"]):
         ts=report_time(r["Time"],offset);s=r["Event text"];kind=r["Event type"]
         require(start<=ts<=end,"event_outside_report")
@@ -134,7 +139,14 @@ def jforex_report(raw,offset):
             m=re.fullmatch(r"Position \[([^,]+), ([^,]+), (BUY|SELL), ([\d.]+) at ([\d.]+)\] closed (?:by |in result of )(.+?), amount ([\d.]+) at ([\d.]+)",s);require(m,"unrecognized_close")
             label,sym,side,initial_units,initial_price,reason,units,price=m.groups();require(label not in closes,"partial_or_duplicate_close")
             closes[label]=(sym,side,exact(units,True),exact(price,True),ts,reason,r,exact(initial_units,True),exact(initial_price,True))
-        else:others.append(r)
+        else:
+            others.append(r)
+            if kind=="Overnights":
+                m=re.fullmatch(r"Overnight swap \[([+-]?[\d.]+)\] points applied to position \[([^,]+), ([^,]+), (BUY|SELL), ([\d.]+)\]",s)
+                if m:
+                    points,label,sym,side,units=m.groups()
+                    overnight=(ts,sym,side,exact(units,True),exact(points),r)
+                    overnights.setdefault(label,[]).append(overnight)
     trades=[];ids=set();warnings=[]
     for r in records(header,["Label","Direction","Amount","Open date","Close date","Open price","Close price","Profit/Loss","Profit/Loss in pips"]):
         key=text(r["Label"]);require(key not in ids and key in fills and key in closes,"unreconciled_trade");ids.add(key)
@@ -142,7 +154,11 @@ def jforex_report(raw,offset):
         with localcontext() as ctx:
             ctx.prec=80;units=exact(format(Decimal(number(r["Amount"],True))*1_000_000,"f"),True)
         adjusted,exit_price=number(r["Open price"],True),number(r["Close price"],True)
-        require(f[0]==c[0]==instrument and f[1]==c[1]==side and f[2]==c[2]==c[7]==units and f[3]==c[8] and c[3]==exit_price and f[4]==opened and c[4]==closed and start<=opened<=closed<=end,"execution_detail_mismatch")
+        require(f[0]==c[0]==instrument and f[1]==c[1]==side and f[2]==c[2]==c[7]==units and c[3]==exit_price and f[4]==opened and c[4]==closed and start<=opened<=closed<=end,"execution_detail_mismatch")
+        if f[3]!=c[8]:
+            matches=[x for x in overnights.get(key,[]) if opened<=x[0]<=closed and x[1:4]==(instrument,side,units) and Decimal(x[4])!=0]
+            require(adjusted==c[8] and matches,"unreconciled_close_basis")
+            warnings.append("overnight_adjusted_close_basis_preserved")
         if adjusted!=f[3]:warnings.append("summary_entry_differs_from_original_fill")
         trades.append(dict(key=key,side=side.lower(),opened=opened,closed=closed,entry=f[3],summary_entry=adjusted,exit=exit_price,units=units,pnl=number(r["Profit/Loss"]),pips=number(r["Profit/Loss in pips"]),reason=text(c[5]),raw={"summary":r,"fill":f[5],"close":c[6]}))
     require(ids==set(fills)==set(closes),"open_or_partial_positions_unsupported")
@@ -193,7 +209,16 @@ def chart(raw,adapter):
         pts=[]
         for p in rows(d["points"],100):
             require(isinstance(p,list) and len(p)==2,"invalid_drawing_anchor")
-            t=integer(p[0]);v=exact(p[1]) if p[1] is not None else None
+            t=integer(p[0]);v=None
+            if p[1] is not None:
+                # JForex native drawing coordinates are Java doubles. Keep raw lexemes;
+                # only display geometry is rounded to the schema's 12-place scale.
+                raw_anchor=exact(p[1],places=40)
+                with localcontext() as ctx:
+                    ctx.prec=80
+                    normalized=Decimal(raw_anchor).quantize(Decimal("0.000000000001"),rounding=ROUND_HALF_EVEN)
+                v=exact(format(normalized,"f"))
+                if Decimal(raw_anchor)!=normalized:warnings.append("native_drawing_anchor_rounded_for_display_raw_preserved")
             if t or v is not None:pts.append(dict(time=iso_ms(p[0]) if t else None,price=v))
         supported=kind in ("HLINE","VLINE","SHORT_LINE","LONG_LINE","RAY_LINE","TREND","RECTANGLE","POLYLINE","TEXT","CHANNEL","TRENDBYANGLE")
         status="unsupported" if not supported or d.get("error") else "supported" if pts else "invalid_geometry"

@@ -31,3 +31,26 @@ test('duplicate JSON properties, unrecognized timezone, incomplete report and op
  assert.throws(()=>read(chartFixture(),reportFixture().replace('Order [B, EUR/USD, BUY, 8650 at 1.10000] filled','invalid fill')));
  const m=mt5ReportFixture();m.open_count=1;assert.throws(()=>read(chartFixture('mt5-v1'),m,'mt5-v1'));
 });
+test('JForex omits final cell and row tags in a report table; no loss of facts',()=>{
+ const raw=reportFixture();const incomplete=raw.replace("</td></tr></table>","</table>");
+ assert.deepEqual(read(chartFixture(),incomplete).trades,read(chartFixture(),raw).trades);
+ assert.throws(()=>read(chartFixture(),raw.replace('</table>','')));
+});
+test('overnight-adjusted close basis requires matched summary and corroborating overnight event',()=>{
+ const raw=reportFixture().replace('Position [A, EUR/USD, BUY, 8650 at 1.10000]','Position [A, EUR/USD, BUY, 8650 at 1.10010]');
+ assert.throws(()=>read(chartFixture(),raw),/unreconciled_close_basis/);
+ const ev='<tr><td>2026-06-01 01:30:00</td><td>Overnights</td><td>Overnight swap [-1.0] points applied to position [A, EUR/USD, BUY, 8650.0]</td></tr>';
+ const report=raw.replace('</table></body>',ev+'</table></body>');
+ const p=read(chartFixture(),report);
+ assert.equal(p.trades[0].entry,'1.1');assert.equal(p.trades[0].summary_entry,'1.1001');assert.ok(p.meta.warnings.includes('overnight_adjusted_close_basis_preserved'));
+ assert.throws(()=>read(chartFixture(),report.replace('position [A,','position [B,')),/unreconciled_close_basis/);
+ assert.throws(()=>read(chartFixture(),report.replace('8650 at 1.10010]','8650 at 1.10020]')),/unreconciled_close_basis/);
+});
+test('native double anchor rounds display coordinate only, with original source lexeme retained',()=>{
+ const c=chartFixture();c.native_drawings[0].points[0][1]='1.1234567890123456';
+ const p=read(c,reportFixture());
+ assert.equal(p.drawings[0].anchors[0].price,'1.123456789012');
+ assert.equal(p.drawings[0].raw.points[0][1],'1.1234567890123456');
+ assert.ok(p.meta.warnings.includes('native_drawing_anchor_rounded_for_display_raw_preserved'));
+ c.bars[0][1]='1.1234567890123456';assert.throws(()=>read(c,reportFixture()),/decimal_precision_exceeded/);
+});

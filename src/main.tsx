@@ -1,4 +1,4 @@
-import React,{useMemo,useState} from 'react'
+import React,{useMemo,useState,lazy,Suspense} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Refine,type DataProvider} from '@refinedev/core'
 import {useTable} from '@refinedev/antd'
@@ -9,7 +9,7 @@ import 'antd/dist/reset.css'
 import './style.css'
 import {readReview,h4Bars,runList,RUN,RUN2,weeks,weekStart,validateDraftPackage,type Drawing,type Mode,type Anchor,type DraftPackage,type Query} from './domain'
 import {Chart} from './Chart'
-import Connected from './Connected'
+const Connected=lazy(()=>import('./Connected'))
 const {Sider,Content,Header}=Layout,{Title,Text}=Typography
 const readonly=async()=>{throw Error('Read-only synthetic data provider. Production write RPC not implemented.')}
 const provider={getList:async()=>({data:runList,total:runList.length}),getOne:async({id}:{id:string})=>{const run=runList.find(x=>x.id===id);if(!run)throw Error('not found');return{data:run}},getApiUrl:()=> 'fixture://local',create:readonly,update:readonly,deleteOne:readonly} as DataProvider
@@ -60,5 +60,5 @@ function Workspace(){
  </Card></div></>}/><Route path="*" element={<Navigate to="/review" replace/>}/></Routes></Content></Layout>
  <Modal open={openPos} title="Draft position (synthetic)" onCancel={()=>setOpenPos(false)} onOk={()=>form.submit()} destroyOnHidden><Form form={form} layout="vertical" onFinish={v=>{const t=weekStart(week)+v.hour*3600;add({kind:'position',anchors:[{time:t,price:v.entry},{time:t+v.duration*3600,price:v.entry}],sl:v.sl,tp:v.tp});setOpenPos(false)}}>{[['hour','Hour after week start'],['duration','Display duration (hours)'],['entry','Entry price'],['sl','Stop-loss price'],['tp','Target price']].map(([name,label])=><Form.Item key={name} name={name} label={label} rules={[{required:true}]}><InputNumber style={{width:'100%'}} step={name==='hour'||name==='duration'?1:.0001}/></Form.Item>)}</Form></Modal></Layout>
 }
-function RootWorkspace(){const l=useLocation();if(l.pathname==='/')return <Navigate to="/connected/overview" replace/>;return l.pathname.startsWith('/connected')?<Connected/>:<Workspace/>}
-createRoot(document.getElementById('root')!).render(<ConfigProvider theme={{token:{colorPrimary:'#087f76',borderRadius:7,fontFamily:'system-ui, -apple-system, BlinkMacSystemFont, sans-serif',colorBgLayout:'#f2f5f8',colorText:'#233447'}}}><HashRouter><Refine dataProvider={provider} routerProvider={routerProvider} resources={[{name:'runs',list:'/runs'}]} options={{disableTelemetry:true,syncWithLocation:false,warnWhenUnsavedChanges:false}}><RootWorkspace/></Refine></HashRouter></ConfigProvider>)
+function RootWorkspace(){const l=useLocation();if(l.pathname==='/')return <Navigate to="/connected/overview" replace/>;return l.pathname.startsWith('/connected')?<Suspense fallback={<div className="chart-empty" role="status">Loading workspace…</div>}><Connected/></Suspense>:<Workspace/>}
+createRoot(document.getElementById('root')!).render(<ConfigProvider theme={{token:{colorPrimary:'#087e78',borderRadius:8,fontFamily:'system-ui, -apple-system, BlinkMacSystemFont, sans-serif',colorBgLayout:'#f5f7fa',colorText:'#172838'}}}><HashRouter><Refine dataProvider={provider} routerProvider={routerProvider} resources={[{name:'runs',list:'/runs'}]} options={{disableTelemetry:true,syncWithLocation:false,warnWhenUnsavedChanges:false}}><RootWorkspace/></Refine></HashRouter></ConfigProvider>)

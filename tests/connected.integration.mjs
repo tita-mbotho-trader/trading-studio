@@ -120,7 +120,10 @@ try{
  const r=await api.from('backtest_run').select('run_id,head_seq').eq('experiment_kind','independent_retest').eq('source_adapter','jforex-v1').eq('test_end','2026-06-01T04:00:00Z').single();assert(!r.error);
  const id=r.data.run_id;
  stage='fresh session resume';
- const q=await browser.newPage({viewport:{width:1440,height:920}});await signIn(q,users.a);await dd(q,'Connected backtest',id.slice(0,8));
+ const q=await browser.newPage({viewport:{width:1440,height:920}});await signIn(q,users.a);
+ // Search the full owner-scoped run list, not just the currently rendered virtual options.
+ await connected(q).fill(id.slice(0,8));
+ await q.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content').filter({hasText:id.slice(0,8)}).first().click({timeout:30000});
  await q.waitForFunction(()=>document.querySelector('[data-testid="connected-cutoff"]')?.textContent.includes('1 complete H1'),null,{timeout:30000});
  assert.equal(await q.getByText('Synthetic persistence lesson',{exact:true}).count(),0);
  await dd(q,'Review mode','Weekly review');await q.getByText('Synthetic persistence lesson',{exact:true}).waitFor();
@@ -128,7 +131,7 @@ try{
  await q.getByText(/mentor · /).first().waitFor();await q.getByText(/draft · /).first().waitFor();
  await q.setViewportSize({width:390,height:844});await q.waitForTimeout(250);assert.equal(await q.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
  stage='foreign owner';
- const foreign=await browser.newPage();await signIn(foreign,users.b);await connected(foreign).locator('xpath=ancestor::div[contains(concat(" ",normalize-space(@class)," ")," ant-select ")][1]').click();await foreign.waitForTimeout(500);
+ const foreign=await browser.newPage();await signIn(foreign,users.b);await connected(foreign).fill(id.slice(0,8));await foreign.getByText('No data',{exact:true}).waitFor();
  assert.equal(await foreign.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').getByText(id.slice(0,8),{exact:false}).count(),0);
  assert.equal(errors.length,0,errors.join('\n'));
  console.log('PASS connected browser: authenticated run create, immutable file import/confirmation, weekly summary, assessment, mentor, drawing, lesson, lost-response retry, cutoff, fresh-session checkpoint resume, mobile and foreign owner isolation');

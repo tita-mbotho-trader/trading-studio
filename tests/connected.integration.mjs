@@ -77,12 +77,13 @@ try{
  await p.getByLabel('Observation',{exact:true}).fill('Original source remained unchanged.');
  let sent;
  const lost=async route=>{
-  if(route.request().method()!=='POST'){await route.continue();return}
-  sent=route.request().postData();await p.unroute('**/rest/v1/rpc/save_review_commit',lost);const resp=await route.fetch();assert(resp.ok());await route.abort();
+  if(route.request().method()!=='POST'||sent){await route.continue();return}
+  sent=route.request().postData();const resp=await route.fetch();assert(resp.ok());await route.abort();
  };await p.route('**/rest/v1/rpc/save_review_commit',lost);
  await p.getByRole('button',{name:'Save review change'}).click();
  await p.getByRole('button',{name:'Retry save',exact:true}).waitFor({timeout:30000});
  assert(sent);
+ await p.unroute('**/rest/v1/rpc/save_review_commit',lost);
  let retried;p.on('request',r=>{if(r.method()==='POST'&&r.url().includes('/rpc/save_review_commit'))retried=r.postData()});
  await p.getByRole('button',{name:'Retry save',exact:true}).click();
  await p.getByText('Review saved. Original evidence unchanged.',{exact:true}).waitFor({timeout:30000});

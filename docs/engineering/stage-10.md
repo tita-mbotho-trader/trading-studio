@@ -21,8 +21,10 @@ or historical evidence are part of this migration.
   returns the URL and publishable key only. The function disables the platform's
   legacy JWT gate because the public config route is anonymous and protected
   routes perform explicit Auth verification; never remove that verification.
-- Manual, main-only GitHub Pages workflow; only the public gateway URL is built
-  into the frontend. No deploy or account provisioning has occurred.
+- GitHub Pages automatically deploys after the successful Stage 07 validation
+  workflow for a trusted push or manual validation on `main`. The build checks
+  out the verified commit SHA and checks that it is still current before
+  publishing. Only the public gateway URL is built into the frontend.
 
 ## Release gates (not yet met)
 1. Choose an available free-tier Supabase organisation and create a dedicated
@@ -45,8 +47,9 @@ or historical evidence are part of this migration.
 5. Enable GitHub Pages GitHub Actions source. Set repository variable
    `VITE_STUDIO_GATEWAY_URL` to the actual
    `https://PROJECT_REF.supabase.co/functions/v1/studio-import/` (trailing slash).
-   After CI and release approval, merge and manually dispatch the Pages workflow
-   on main. Verify login and browser workflow from the real HTTPS origin.
+   Successful validation on main automatically triggers Pages deployment. For
+   recovery, manually run Stage 07 validation on main; failed validation never
+   publishes. Verify login and browser workflow from the real HTTPS origin.
 6. Privately import the original EUR/USD evidence; preserve its immutable raw
    trades and apply approved exclusions as review decisions, not source edits.
    Check counts, reconciliation, drawings, chart coverage and backup/restore.

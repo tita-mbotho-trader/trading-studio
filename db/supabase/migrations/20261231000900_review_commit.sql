@@ -90,7 +90,7 @@ end $$;
 create function studio.review_guard(prior bigint, actual bigint, old_state text, new_state text) returns void
 language plpgsql immutable set search_path=pg_catalog as $$
 begin
- if prior is distinct from actual then raise exception 'stale_object_revision' using errcode='40001'; end if;
+ if prior is distinct from actual then raise exception 'stale_object_revision' using errcode='PT409'; end if;
  if old_state='retired' or (actual is null and new_state='retired') then
   raise exception 'retired objects cannot be created or restored by this command' using errcode='22023';
  end if;
@@ -145,7 +145,7 @@ begin
   return jsonb_build_object('committed_seq',existing.seq::text,'head_seq',h::text,'replayed',true,'objects',results);
  end if;
  if run_state<>'ready' then raise exception 'review unavailable' using errcode='42501'; end if;
- if h<>expected then raise exception 'stale_revision' using errcode='40001'; end if;
+ if h<>expected then raise exception 'stale_revision' using errcode='PT409'; end if;
  select * into wk from studio.review_week v where v.workspace_id=w and v.run_id=p_run and v.id=p_week and v.created_seq<=h;
  if not found then raise exception 'review week unavailable' using errcode='42501'; end if;
  select v.state into old_state from studio.review_week_version v
@@ -315,7 +315,7 @@ begin
   results:=results||jsonb_build_array(jsonb_build_object('kind',kind,'id',root::text,'seq',n::text));
  end loop;
  update studio.backtest_run r set head_seq=n where r.workspace_id=w and r.run_id=p_run and r.head_seq=h;
- if not found then raise exception 'stale_revision' using errcode='40001'; end if;
+ if not found then raise exception 'stale_revision' using errcode='PT409'; end if;
  return jsonb_build_object('committed_seq',n::text,'head_seq',n::text,'replayed',false,'objects',results);
 end $$;
 revoke all on function api.save_review_commit(uuid,uuid,text,uuid,text,jsonb) from public,anon,authenticated;
@@ -368,7 +368,7 @@ begin
     is distinct from (stage,wk,tr,mode,cut,tf,first_time,last_time,s) then raise exception 'duplicate_checkpoint_token_mismatch' using errcode='22023'; end if;
   return jsonb_build_object('saved_seq',s::text,'write_token',p_write_token,'replayed',true);
  end if;
- if existing.write_token is distinct from p_expected_write_token then raise exception 'stale_checkpoint' using errcode='40001'; end if;
+ if existing.write_token is distinct from p_expected_write_token then raise exception 'stale_checkpoint' using errcode='PT409'; end if;
  insert into studio.run_checkpoint(workspace_id,run_id,stage_no,week_id,trade_review_id,view_mode,cutoff,timeframe,visible_start,visible_end,saved_seq,write_token)
  values(w,p_run,stage,wk,tr,mode,cut,tf,first_time,last_time,s,p_write_token)
  on conflict (workspace_id,run_id) do update set stage_no=excluded.stage_no,week_id=excluded.week_id,trade_review_id=excluded.trade_review_id,

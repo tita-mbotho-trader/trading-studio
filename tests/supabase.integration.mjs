@@ -109,11 +109,12 @@ const reopen=async()=>{
   assert.equal(auth.user.id,a.id);
   a.client=fresh;
 };
-const saver=name=>async(actor,params)=>get(byActor(actor).rpc(name,params));
+const saver=name=>async(actor,params)=>get(byActor(actor).rpc(name,params).retry(false));
 const rejecter=name=>async(actor,params,code)=>{
- const {error}=await byActor(actor).rpc(name,params);
+ const {error,status}=await byActor(actor).rpc(name,params).retry(false);
  assert(error,'Forbidden operation unexpectedly succeeded');
  if(code) assert.equal(error.code,code,error.message);
+ if(code==='PT409') assert.equal(status,409,'Stale revision must return HTTP 409');
 };
 assert.equal(await reviewCases({save:saver('save_review_commit'),reject:rejecter('save_review_commit'),read,reconnect:reopen}),9);
 await checkpointCases({save:saver('save_checkpoint'),reject:rejecter('save_checkpoint'),read,reconnect:reopen});

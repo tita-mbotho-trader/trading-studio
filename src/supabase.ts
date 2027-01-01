@@ -28,10 +28,10 @@ export type ReviewOperation =
 export type ReviewCommitRequest={runId:string;weekId:string;expectedHead:Seq;intentToken:string;reason:string;operations:ReviewOperation[]};
 export type ReviewCommitReceipt={committed_seq:Seq;head_seq:Seq;replayed:boolean;objects:{kind:ReviewOperation['kind'];id:string;seq:Seq}[]};
 export function saveReviewCommit(client:ReturnType<typeof createReadClient>,request:ReviewCommitRequest){
- return client.rpc('save_review_commit',{p_run:request.runId,p_week:request.weekId,p_expected_head:request.expectedHead,p_intent_token:request.intentToken,p_reason:request.reason,p_operations:request.operations}).returns<ReviewCommitReceipt>();
+ return client.rpc('save_review_commit',{p_run:request.runId,p_week:request.weekId,p_expected_head:request.expectedHead,p_intent_token:request.intentToken,p_reason:request.reason,p_operations:request.operations}).retry(false).returns<ReviewCommitReceipt>();
 }
 export type Checkpoint={saved_seq:Seq;stage_no:1|2|3|4|5|6|7;week_id:string;trade_review_id?:string;view_mode:'preparation'|'at_entry'|'comparison'|'retrospective';cutoff?:string;timeframe:'M30'|'H1'|'H4'|'D1'|'W1';visible_start?:string;visible_end?:string};
 export type CheckpointReceipt={saved_seq:Seq;write_token:string;replayed:boolean};
 export function saveCheckpoint(client:ReturnType<typeof createReadClient>,request:{runId:string;expectedWriteToken:string|null;writeToken:string;checkpoint:Checkpoint}){
- return client.rpc('save_checkpoint',{p_run:request.runId,p_expected_write_token:request.expectedWriteToken,p_write_token:request.writeToken,p_checkpoint:request.checkpoint}).returns<CheckpointReceipt>();
+ return client.rpc('save_checkpoint',{p_run:request.runId,p_expected_write_token:request.expectedWriteToken,p_write_token:request.writeToken,p_checkpoint:request.checkpoint}).retry(false).returns<CheckpointReceipt>();
 }

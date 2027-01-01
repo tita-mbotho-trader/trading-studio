@@ -46,7 +46,7 @@ export async function reviewCases({save,read,reject,owner='a',reconnect=async()=
  await reject('anon',args(operations)); check('other tenant and anonymous denied');
  await reject(owner,args([]),'22023');
  await reject(owner,args([{...lesson(),workspace_id:randomUUID()}]),'22023');
- await reject(owner,args([lesson()],{p_expected_head:'9'}),'40001');
+ await reject(owner,args([lesson()],{p_expected_head:'9'}),'PT409');
  await reject(owner,args([{...draw(),anchors:[{price:'1.1',time:at}]}]),'22023');
  assert.deepEqual(await counts(),before); assert.equal(await head(),'10'); check('empty, forged scope, stale base and malformed geometry cause no writes');
  // A failure late in the batch must roll back the earlier week, parent, commit, anchors and lesson inserts.
@@ -74,7 +74,7 @@ export async function reviewCases({save,read,reject,owner='a',reconnect=async()=
  await reject(owner,{...first,p_reason:'changed request'},'22023');
  assert.deepEqual(await counts(),savedCounts); check('same intent retries return exact committed IDs; changed payload rejected');
  const nextArgs=(ops,over={})=>args(ops,{p_expected_head:'11',...over});
- await reject(owner,nextArgs([lesson(x.lesson,null,'overwriting without prior')]),'40001');
+ await reject(owner,nextArgs([lesson(x.lesson,null,'overwriting without prior')]),'PT409');
  await reject(owner,nextArgs([lesson(x.lesson,'11'),lesson(x.lesson,'11')]),'22023');
  await reject(owner,nextArgs([{...draw(),prior_seq:'11',style:{color:'url(https://fixture.invalid)'}}]),'22023');
  await reject(owner,nextArgs([{...draw(),prior_seq:'11',anchors:[{time:at,price:1.1},{time:end,price:'1.2'}]}]),'22023');
@@ -116,12 +116,12 @@ export async function checkpointCases({save,read,reject,reconnect=async()=>{}}) 
  await reconnect(); const stored=(await read('run_checkpoint',RUN))[0];assert.equal(stored.stage_no,4);assert.equal(stored.view_mode,'at_entry');assert.equal(stored.saved_seq,'13');
  assert.equal((await save('a',args)).replayed,true);
  await reject('a',{...args,p_checkpoint:{...args.p_checkpoint,timeframe:'H4'}},'22023');
- await reject('a',{...args,p_write_token:randomUUID()},'40001');
+ await reject('a',{...args,p_write_token:randomUUID()},'PT409');
  const next={...args,p_expected_write_token:args.p_write_token,p_write_token:randomUUID(),p_checkpoint:{...args.p_checkpoint,timeframe:'M30'}};
  assert.equal((await save('a',next)).replayed,false);
  assert.equal((await read('run_checkpoint',RUN))[0].timeframe,'M30');
  assert.equal((await read('backtest_run',RUN))[0].head_seq,'13');
  assert.equal((await read('run_checkpoint',RUN2)).length,0);
- await reject('a',args,'40001');
+ await reject('a',args,'PT409');
  console.log('PASS checkpoint: ownership, scope, confirmed revision, cutoff, fresh-client resume, optimistic token/retry and no review-head advancement');
 }
